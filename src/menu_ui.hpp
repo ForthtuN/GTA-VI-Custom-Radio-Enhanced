@@ -22,6 +22,8 @@ struct Actions {
     std::function<bool()> spotify_capture_failed, apple_capture_failed, xbox_prompts;
     // A pad binding's button names. xbox: 1 = Xbox names, 0 = PlayStation, -1 = the controller in use.
     std::function<std::string(const std::string &, int xbox)> pad_label;
+    // How the Jellyfin connection made at startup is going; empty when Jellyfin didn't start.
+    std::function<std::string()> jellyfin_status;
 };
 enum class Footer { rows, reset, inline_reset, minus, plus };
 constexpr bool on_stepper(Footer f) { return f == Footer::minus || f == Footer::plus; }
@@ -218,6 +220,8 @@ struct Menu {
     void select_tab(const std::string &, int);
     AudioPath audio_path() const { return opened_audio; }
     bool show_field(const Field &, Tier) const;
+    // The Jellyfin settings' status line: the connection's, or what to do to get one.
+    std::string jellyfin_state() const;
     bool preset_active() const;
     // Button names for the bindings: the xbox / dualsense preset's own (1 / 0), else -1 (the
     // controller in use), so a preset's rows read the way that preset is described.

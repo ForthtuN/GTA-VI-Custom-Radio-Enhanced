@@ -75,6 +75,9 @@ constexpr Placement settings_order[]={
     {"apple_music_launch",advanced_tab,"Apple Music","Open Apple Music if closed"},
     {"apple_music_boost",advanced_tab,"Apple Music","Apple Music boost"},
     {"tidal_launch",advanced_tab,"TIDAL","Open TIDAL if closed"},
+    {"jellyfin_api_key",advanced_tab,"Jellyfin","API key"},
+    {"jellyfin_max_bitrate",advanced_tab,"Jellyfin","Max bitrate (kbit/s)"},
+    {"jellyfin_cache_mb",advanced_tab,"Jellyfin","Cache size (MiB)"},
 
     {"pad_pause",advanced_tab,pad_section,"Play / pause"},
     {"pad_next_track",advanced_tab,pad_section,"Next song","pad_wheel_next_track"},
@@ -116,6 +119,11 @@ std::string keycap(const Field& f,std::string name){
     for(size_t i=1;i<name.size();++i)name[i]=char(std::tolower((unsigned char)name[i]));
     return name;
 }
+// Restore All on a tab leaves the Jellyfin login alone: retyping a password is no default.
+bool kept_on_restore_all(const Field& f){
+    return f.key=="jellyfin_server" || f.key=="jellyfin_username" || f.key=="jellyfin_password" ||
+           f.key=="jellyfin_api_key";
+}
 std::string control_name(const Field& f){
     const auto p=placement(f);
     return p?std::string(p->heading)+": "+p->label:f.label;
@@ -145,7 +153,7 @@ void NativePane::open(const Actions& a){
     menu.open();
     layout();
     current_tab=-1;
-    status_due=0;
+    status_due=jellyfin_due=0;
     status.clear();
     refresh();
 }
@@ -211,6 +219,11 @@ void NativePane::refresh(){
             if(f->key=="volume" || f->key=="game_radio_volume")section="Volume";
             if(f->key=="button_names")section=short_tab(groups[appearance_tab]);
             auto label=p?std::string(p->label):f->label;
+            // Sources has a Jellyfin section of its own: "Jellyfin server" is "Server" there.
+            if(t==sources_tab && jellyfin_setting(*f)){
+                section="Jellyfin";
+                if(label.starts_with("Jellyfin "))label=label.substr(9);
+            }
             if(f->key=="volume")label="Custom Radio";
             if(f->key=="game_radio_volume")label="Built-in stations";
             if(!label.empty())label[0]=(char)std::toupper((unsigned char)label[0]);
@@ -230,6 +243,10 @@ void NativePane::refresh(){
             };
             const bool original_text=(key=="station_name" || key=="song_lines") && value("custom_text")=="0";
             if(enabled && !original_text)paragraph(f->note);
+            if(key=="jellyfin"){
+                jellyfin_seen=menu.jellyfin_state();
+                paragraph("Status: "+jellyfin_seen);
+            }
             if(key=="wheel_volume"){
                 paragraph("Volume up: "+button("pad_wheel_vol_up")+
                     "\nVolume down: "+button("pad_wheel_vol_down")+
@@ -277,6 +294,8 @@ void NativePane::refresh(){
                     paragraph("Turn on Apple Music in Sources.");
                 else if(key.starts_with("apple_music_") && upper(value("apple_music_player"))=="BROWSER")
                     paragraph("Set Player to Automatic, Desktop app or App window.");
+                else if(key.starts_with("jellyfin_") && value("jellyfin")!="1")
+                    paragraph(t==sources_tab?"Turn on Jellyfin first.":"Turn on Jellyfin in Sources.");
                 else if(key=="key_toggle" || key=="pad_toggle")
                     paragraph("Custom Radio already plays when the car radio is off.");
                 else if(menu.audio_path()!=AudioPath::game)
@@ -337,6 +356,16 @@ void NativePane::refresh(){
                     stride=50;
                     if(enabled)paragraph("Current: "+display+" of "+std::to_string(cache)+" MiB cache"
                         "\nSelect to enter an exact size.");
+                }else if(f->key=="jellyfin_cache_mb"){
+                    // As the YouTube cache: room up to 16 GiB, more for a larger saved size.
+                    const auto& saved=menu.setting(*f);
+                    const int previous=valid(*f,saved)?std::atoi(saved.c_str())-minimum:0;
+                    max=std::min(max,std::max(ordinary_cache_mib-minimum,((std::max(now,previous)+1023)/1024)*1024));
+                    stride=256;
+                    if(enabled)help+="\nSelect to enter an exact size.";
+                }else if(f->key=="jellyfin_max_bitrate"){
+                    stride=32;
+                    if(enabled)help+="\nSelect to enter an exact value.";
                 }else if(hold_time(*f)){
                     stride=5;   // half a second
                     if(enabled)paragraph("Current: "+display+"\nSelect to enter a time in seconds.");
@@ -355,7 +384,7 @@ void NativePane::refresh(){
             paragraph("Default: "+keycap(*f,menu.display(*f,f->def)));
             add(t,section,f->key,label,help,kind,now,max,enabled);
             if(menu.loaded && differs_from_default(*f,menu.pending_slider==f?menu.pending_value:menu.setting(*f))){
-                modified=true;
+                if(!kept_on_restore_all(*f))modified=true;
                 if(enabled)rows.back().flags|=NativeRow::reset;
             }
             if(numeric(*f))rows.back().flags|=NativeRow::exact;
@@ -396,6 +425,7 @@ void NativePane::restore(const Field* f,std::string from){
     const bool preset=menu.preset_active();
     for(const auto* entry:pages[current_tab]){
         if(preset && preset_binding(entry->key))continue;
+        if(!f && kept_on_restore_all(*entry))continue;
         if((!f || entry==f) && differs_from_default(*entry,menu.setting(*entry)))
             edits.push_back({entry,menu.setting(*entry),entry->def});
     }
@@ -551,16 +581,23 @@ void NativePane::draft_rows(){
     const auto f=menu.spec;
     if(shortcut(*f)){binding_rows(*f);mark_input();return;}
     const std::string title=f->label;
-    if(f->key=="station_name"){
-        const auto& name=menu.draft;
-        const auto detail="Type a new name, paste one, or pick characters with Character and Insert character.\n\nEnter: Save\nEsc: Cancel\nBackspace: Delete a character\n\nNew name: "+
-            (name.empty()?std::string("(empty)"):name)+"\nCurrent: "+menu.original+"\nDefault: "+f->def;
-        action(title,"save",name.empty()?"Enter a name":"Save: "+name,detail);
+    if(f->kind=="text"){
         // A controller can't type: pick characters one at a time, as the number fields do.
+        const bool name=f->key=="station_name";
+        std::string detail;
+        if(name){
+            detail="Type a new name, paste one, or pick characters with Character and Insert character.\n\nEnter: Save\nEsc: Cancel\nBackspace: Delete a character\n\nNew name: "+
+                typed(*f,menu.draft)+"\nCurrent: "+menu.original+"\nDefault: "+f->def;
+        }else{
+            detail="Type it, paste it, or pick characters with Character and Insert character.\n\nEnter: Save\nEsc: Cancel\nBackspace: Delete a character\n\nNew: "+
+                typed(*f,menu.draft)+"\nCurrent: "+typed(*f,menu.original)+"\nDefault: "+typed(*f,f->def);
+            if(f->restart)detail+="\n\nRestart the game for this change to take effect.";
+        }
+        action(title,"save",name && menu.draft.empty()?"Enter a name":"Save: "+typed(*f,menu.draft),detail);
         add(current_tab,title,"picker","Character: "+picker_label(picker),detail,
             NativeRow::choice,picker,backspace_key,true);
         action(title,"append","Insert character",detail);
-        action(title,"paste","Paste name",detail);
+        action(title,"paste",name?"Paste name":"Paste",detail);
         action(title,"clear","Clear",detail);
         action(title,"cancel","Cancel",detail);
         mark_input();
@@ -715,6 +752,11 @@ bool NativePane::update(uint64_t now){
         feedback=menu.pending_slider->key;
         menu.flush_slider();
         changed=true;
+    }
+    // The Jellyfin status changes as the connection made at startup goes on.
+    if(page==Page::root && current_tab==sources_tab && now>=jellyfin_due){
+        jellyfin_due=now+std::min<uint64_t>(1000,UINT64_MAX-now);
+        if(menu.jellyfin_state()!=jellyfin_seen)changed=true;
     }
     if(page==Page::item && youtube && now>=status_due){
         status_due=now+750;

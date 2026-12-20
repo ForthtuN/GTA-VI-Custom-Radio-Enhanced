@@ -205,32 +205,49 @@ web page, add an MP3 transcoding profile for the client GTA6CustomRadio.
 Jellyfin
 ~~~~~~~~
 
-Start the game once, then open jellyfin.ini in your radio folder. Fill in server=
-with the address and port you open Jellyfin at in a browser, for example
-http://192.168.1.20:8096, and your Jellyfin username= and password=. Leave
-password= empty for a user without a password. Then restart the game.
+In the game, open Settings > Sources and find the Jellyfin section. Fill in
+Server with the address and port you open Jellyfin at in a browser, for example
+http://192.168.1.20:8096, then your Username and Password. Leave Password empty
+for a user without a password. Then restart the game: Jellyfin connects when the
+game starts.
+
+Your Jellyfin sources are on the radio wheel, not in the menu: select Custom,
+then switch to them with Next source (Page Down on the keyboard; on the open
+wheel, X on Xbox or Square on PlayStation). The Jellyfin switch in Sources shows
+the connection's status: how many sources it added, or what went wrong.
+
+The settings are kept in jellyfin.ini in your radio folder, and you can edit
+that file instead (the key names are in brackets below). The menu leaves your
+other lines in it as they are.
 
 Choose what to add to Custom:
 
-- library=1 adds Jellyfin Library, all the music the user can see.
-- shuffle=1 adds Jellyfin Shuffle, 500 random songs chosen by the server each
-  time the game starts.
-- playlist=* adds every music playlist as its own source. To choose some, use
-  one playlist=Name line for each. Leave it empty for none.
-- max_bitrate= has the server convert songs above this many kbit/s to MP3 (32 to
-  320). 0 (the default) plays them as they are.
-- cache_mb= limits the song cache in cache\jellyfin (default 2048 MiB).
-- api_key= logs in with an API key (Dashboard > API Keys) instead of the
-  password. username= still picks whose music and playlists play.
+- Jellyfin (enabled=1): off keeps your login and choices for later.
+- Library (library=1) adds Jellyfin Library, all the music the user can see.
+- Shuffle (shuffle=1) adds Jellyfin Shuffle, 500 random songs chosen by the
+  server each time the game starts.
+- Playlists (playlist=*) adds every music playlist as its own source. To choose
+  some, use one playlist=Name line for each in jellyfin.ini; turning Playlists
+  off in the game keeps those. playlist= empty adds none.
+- Advanced > Jellyfin > Max bitrate (max_bitrate=) has the server convert songs
+  above this many kbit/s to MP3 (32 to 320). 0 (the default) plays them as they
+  are.
+- Advanced > Jellyfin > Cache size (cache_mb=) limits the song cache in
+  cache\jellyfin (default 2048 MiB).
+- Advanced > Jellyfin > API key (api_key=) logs in with an API key (Dashboard >
+  API Keys) instead of the password. Username still picks whose music and
+  playlists play.
 
 The mod sends the password only to log in, once per game start, and doesn't
-write your login to radio.log. The password is readable in jellyfin.ini: keep
-that file private. Outside your home network, use an https:// address. Windows
-must trust the server's certificate.
+write your login to radio.log. The menu shows the password and API key as
+stars. The password is readable in jellyfin.ini: keep that file private.
+Outside your home network, use an https:// address. Windows must trust the
+server's certificate.
 
-If it doesn't play, search radio.log for "jellyfin:". If the server is off, the
-mod tries again every 30 seconds. After a wrong username or password it stops
-until you restart: Jellyfin locks an account after a few wrong passwords.
+If it doesn't play, check the status under the Jellyfin switch in Sources, or
+search radio.log for "jellyfin:". If the server is off, the mod tries again
+every 30 seconds. After a wrong username or password it stops until you
+restart: Jellyfin locks an account after a few wrong passwords.
 
 Formats the mod can't play, such as Opus, are converted to MP3 by the server. The
 user needs "Allow audio playback that requires transcoding" in Jellyfin's user

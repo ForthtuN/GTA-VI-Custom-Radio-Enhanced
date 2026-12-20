@@ -3610,6 +3610,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
             jellyfin_station.push_back((int)stations.size());
             stations.push_back(std::move(s));
         }
+    } else if (!jellyfin.enabled) {
+        if (!jellyfin.server.empty()) logf("jellyfin: turned off in the settings (enabled=0 in jellyfin.ini)");
     } else if (!jellyfin.server.empty() || !jellyfin.username.empty() || !jellyfin.password.empty() ||
                !jellyfin.api_key.empty()) {
         logf("jellyfin: jellyfin.ini needs server= and username= filled in; Jellyfin is off");

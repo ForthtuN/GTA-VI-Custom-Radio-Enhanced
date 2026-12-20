@@ -275,6 +275,67 @@ void settings()
           R"(MediaBrowser Client="GTA6%20Custom%20Radio", Device="GTA%20VI", DeviceId="dev1", Version="1.0", Token="t0k")");
 }
 
+// What the in-game settings show of jellyfin.ini, and how they change it: only the line they change.
+void menu_settings()
+{
+    using M = std::map<std::string, std::string>;
+    CHECK(!fm::jellyfin_parse("enabled=0\nserver=h\nusername=u").on() && fm::jellyfin_parse("enabled=1\nserver=h\nusername=u").on());
+    CHECK(fm::jellyfin_parse("server=h\nusername=u").on());   // a jellyfin.ini from 1.9.4, without enabled=
+
+    const auto def = fm::jellyfin_menu_values(fm::kDefaultJellyfinIni);
+    CHECK((def == M{{"jellyfin", "1"}, {"jellyfin_server", ""}, {"jellyfin_username", ""}, {"jellyfin_password", ""},
+                    {"jellyfin_api_key", ""}, {"jellyfin_library", "1"}, {"jellyfin_shuffle", "1"},
+                    {"jellyfin_max_bitrate", "0"}, {"jellyfin_cache_mb", "2048"}, {"jellyfin_playlists", "1"}}));
+    const auto v = fm::jellyfin_menu_values("Enabled = yes\nserver=192.168.1.20:8096/web/\npassword=\" a ;b#\"\nlibrary=2\n"
+                                            "max_bitrate=999\ncache_mb=10\nplaylist=Road Trip\n# playlist=*\n");
+    CHECK(v.at("jellyfin") == "0" && v.at("jellyfin_server") == "192.168.1.20:8096/web/" && v.at("jellyfin_password") == " a ;b#");
+    CHECK(v.at("jellyfin_library") == "1" && v.at("jellyfin_max_bitrate") == "320" && v.at("jellyfin_cache_mb") == "256");
+    CHECK(v.at("jellyfin_playlists") == "0" && !v.count("jellyfin_username") && !v.count("jellyfin_shuffle"));
+    CHECK(fm::jellyfin_menu_values("max_bitrate=5").at("jellyfin_max_bitrate") == "32");
+    CHECK(!fm::jellyfin_menu_values("").count("jellyfin_playlists"));
+    CHECK(fm::jellyfin_menu_values("playlist=\nplaylist=*").at("jellyfin_playlists") == "1");
+
+    const auto edit = [](const std::string& ini, const std::string& k, const std::string& val) {
+        const std::string out = fm::jellyfin_menu_edit(ini, k, val);
+        // Whatever was written reads back as what was asked for.
+        const auto back = fm::jellyfin_menu_values(out);
+        CHECK(back.count(k) && back.at(k) == val);
+        return out;
+    };
+    // The rest of the file stays as it is, comments and line breaks too.
+    const std::string ini = "# my server\r\nserver=old\r\nusername=me \r\n; password=not this one\r\npassword=pw\r\n";
+    CHECK(edit(ini, "jellyfin_server", "http://new:8096") ==
+          "# my server\r\nserver=http://new:8096\r\nusername=me \r\n; password=not this one\r\npassword=pw\r\n");
+    CHECK(edit(ini, "jellyfin_password", "a ;b#c=d\"") ==
+          "# my server\r\nserver=old\r\nusername=me \r\n; password=not this one\r\npassword=a ;b#c=d\"\r\n");
+    CHECK(edit(ini, "jellyfin_password", " spaced ") ==
+          "# my server\r\nserver=old\r\nusername=me \r\n; password=not this one\r\npassword=\" spaced \"\r\n");
+    CHECK(edit(ini, "jellyfin_password", "\"quoted\"") ==
+          "# my server\r\nserver=old\r\nusername=me \r\n; password=not this one\r\npassword=\"\"quoted\"\"\r\n");
+    CHECK(fm::jellyfin_parse(edit(ini, "jellyfin_password", "\"quoted\"")).password == "\"quoted\"");
+    CHECK(edit(ini, "jellyfin_password", "") == "# my server\r\nserver=old\r\nusername=me \r\n; password=not this one\r\npassword=\r\n");
+    CHECK(edit(ini, "jellyfin", "0") == ini + "enabled=0\r\n");
+    CHECK(edit("server=a", "jellyfin_cache_mb", "4096") == "server=a\ncache_mb=4096\n");
+    CHECK(edit("", "jellyfin_username", "dj") == "username=dj\n");
+    CHECK(edit("password = old \nPASSWORD=older\n", "jellyfin_password", "new") == "password = new\nPASSWORD=new\n");
+    CHECK(fm::jellyfin_menu_edit(ini, "jellyfin_password", "two\nlines") == ini);   // never a line of its own
+    CHECK(fm::jellyfin_menu_edit(ini, "jellyfin_unknown", "1") == ini);
+
+    // Every music playlist on and off; playlists picked by name in jellyfin.ini stay.
+    CHECK(edit("server=a\n", "jellyfin_playlists", "0") == "server=a\nplaylist=\n");
+    CHECK(fm::jellyfin_menu_edit("server=a\n", "jellyfin_playlists", "1") == "server=a\n");   // no line is every playlist
+    CHECK(edit("playlist=\nmax_bitrate=0\n", "jellyfin_playlists", "1") == "playlist=*\nmax_bitrate=0\n");
+    CHECK(edit("playlist=*\nmax_bitrate=0\n", "jellyfin_playlists", "0") == "playlist=\nmax_bitrate=0\n");
+    CHECK(edit("playlist=A\r\nplaylist=B\r\nx=1\r\n", "jellyfin_playlists", "1") == "playlist=A\r\nplaylist=B\r\nplaylist=*\r\nx=1\r\n");
+    CHECK(edit("playlist=*\nplaylist=A\nplaylist=*\n", "jellyfin_playlists", "0") == "playlist=A\n");
+    CHECK(edit("playlist = * \nplaylist=*", "jellyfin_playlists", "0") == "playlist = \n");
+    const auto picked = fm::jellyfin_parse(edit("playlist=A\nplaylist=B\n", "jellyfin_playlists", "1")).playlists;
+    CHECK((picked == std::vector<std::string>{"A", "B", "*"}));
+    CHECK(fm::jellyfin_parse(edit(fm::kDefaultJellyfinIni, "jellyfin_playlists", "0")).playlists.empty());
+    CHECK((fm::jellyfin_parse(edit(edit(fm::kDefaultJellyfinIni, "jellyfin_playlists", "0"), "jellyfin_playlists", "1")).playlists ==
+           std::vector<std::string>{"*"}));
+}
+
 void sources_and_login()
 {
     // 1100 songs in pages; playlists with a video in one, a video playlist and an empty one.
@@ -319,6 +380,8 @@ void sources_and_login()
         CHECK(g[4].index == -1 && g[4].name == "Chill" && g[4].key == "playlist:p2" && g[4].tracks.size() == 1);
     }
     CHECK(in_log("connected to " + s.url() + " (Jellyfin 10.11.5)") && in_log("no music playlist named 'Nowhere'"));
+    CHECK(until([] { return fm::jellyfin_status().rfind("Connected", 0) == 0; }));
+    CHECK(fm::jellyfin_status() == "Connected (Jellyfin 10.11.5): 4 sources on Custom. Switch to them on the radio wheel.");
     // The library in pages of 500; one login; the password only in its body, the token only in the header.
     CHECK(s.count("/Users/AuthenticateByName") == 1 && s.count("/Playlists/p3/Items") == 0);
     size_t pages = 0;
@@ -435,6 +498,7 @@ void refused_login()
     Sleep(1500);
     CHECK(s.count("/Users/AuthenticateByName") == 1);    // Jellyfin locks the account after a few wrong tries
     CHECK(in_log("wrong username or password") && in_log("off until the game restarts") && !in_log("Invalid username"));
+    CHECK(fm::jellyfin_status() == "Wrong username or password, or the account is disabled or locked. Fix it, then restart the game.");
 }
 
 void api_key()
@@ -469,6 +533,7 @@ void api_key()
         Session x(c);
         CHECK(until([&] { return x.lists.size() == 1; }));
         CHECK(in_log("the server refused the API key"));
+        CHECK(fm::jellyfin_status() == "The server refused the API key. Fix it, then restart the game.");
     }
 }
 
@@ -524,6 +589,7 @@ void server_down_then_up()
     Session x(c);
     CHECK(GetTickCount64() - t0 < 500);                      // starting never waits for the server
     CHECK(until([] { return in_log("no answer (is Jellyfin running?"); }));
+    CHECK(fm::jellyfin_status() == "No answer from the server. Is Jellyfin running, and is Server right? Trying again every 1 s.");
     std::atomic<int> lists{0};
     Server s([&](const Request& r) -> Response {
         if (r.path == "/System/Info/Public") return {public_info()};
@@ -538,6 +604,7 @@ void server_down_then_up()
     CHECK(until([&] { return x.lists.size() == 3; }, 25000));
     CHECK(x.lists.size() == 3 && x.lists.got[0].key == "library" && x.lists.got[1].name == "A" && x.lists.got[2].name == "B");
     CHECK(s.count("/Users/AuthenticateByName") == 1);
+    CHECK(until([] { return fm::jellyfin_status().find(": 3 sources on Custom.") != std::string::npos; }));
 }
 
 // Closing the game doesn't wait for a server that has stopped answering, whatever it was asked for.
@@ -572,6 +639,7 @@ void not_jellyfin()
     {
         Session x(config(s, ""));
         CHECK(until([] { return in_log("isn't a Jellyfin server"); }));
+        CHECK(until([] { return fm::jellyfin_status() == "What answers at Server isn't Jellyfin. Check Server. Trying again every 1 s."; }));
         CHECK(x.lists.size() == 0 && s.count("/Users/AuthenticateByName") == 0);
     }
     const ULONGLONG t0 = GetTickCount64();
@@ -590,7 +658,7 @@ int wmain(int argc, wchar_t** argv)
     WSADATA wsa;
     if (WSAStartup(MAKEWORD(2, 2), &wsa)) return 2;
     const std::pair<const char*, void (*)()> tests[] = {
-        {"settings", settings}, {"sources and login", sources_and_login}, {"songs", songs},
+        {"settings", settings}, {"in-game settings", menu_settings}, {"sources and login", sources_and_login}, {"songs", songs},
         {"bitrate limit", bitrate_limit}, {"refused login", refused_login}, {"API key", api_key},
         {"login again", relogin}, {"server down, then up", server_down_then_up},
         {"hanging server", hanging_server}, {"not a Jellyfin server", not_jellyfin}};

@@ -63,8 +63,8 @@ private:
     void draft_event(const std::string&,int);
     void action(std::string,std::string,std::string,std::string,bool=true);
     uint32_t edit_token=1;
-    uint64_t status_due=0;
-    std::string status,feedback;
+    uint64_t status_due=0,jellyfin_due=0;
+    std::string status,feedback,jellyfin_seen;
     int current_tab=-1;
     int picker=0;
     bool fine=false,review=false;
