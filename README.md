@@ -129,22 +129,27 @@ Formats the mod can't play, such as Opus, are converted to MP3 by the server, wh
 
 ### Jellyfin
 
-Start the game once, then open `jellyfin.ini` in your [radio folder](#where-your-files-live). Fill in `server=` with the address and port you open Jellyfin at in a browser, for example `http://192.168.1.20:8096`, and your Jellyfin `username=` and `password=`. Leave `password=` empty for a user without a password. Then restart the game.
+In the game, open **Settings → Sources** and find the **Jellyfin** section. Fill in **Server** with the address and port you open Jellyfin at in a browser, for example `http://192.168.1.20:8096`, then your **Username** and **Password**. Leave Password empty for a user without a password. Then restart the game: Jellyfin connects when the game starts. A controller can pick the characters one by one; on a keyboard you can type or paste.
+
+Your Jellyfin sources are on the **radio wheel**, not in the menu: select **Custom**, then switch to them with **Next source** (**Page Down** on the keyboard; on the open wheel, **X** on Xbox or **Square** on PlayStation). The **Jellyfin** switch in Sources shows the connection's status: how many sources it added, or what went wrong.
+
+The settings are kept in `jellyfin.ini` in your [radio folder](#where-your-files-live), and you can edit that file instead. The menu leaves your other lines in it as they are.
 
 Choose what to add to Custom:
 
-| Key | Default | What it does |
-| :--- | :--- | :--- |
-| `library` | `1` | Adds **Jellyfin Library**, all the music the user can see (album by album when Shuffle is off). |
-| `shuffle` | `1` | Adds **Jellyfin Shuffle**, 500 random songs chosen by the server each time the game starts. |
-| `playlist` | `*` | `*` adds every music playlist as its own source. To choose some, use one `playlist=Name` line for each. Leave it empty for none. |
-| `max_bitrate` | `0` | Has the server convert songs above this many kbit/s to MP3 (32 to 320). `0` plays them as they are. |
-| `cache_mb` | `2048` | Limits the song cache in `cache\jellyfin`, in MiB. |
-| `api_key` | empty | Logs in with an API key (**Dashboard → API Keys**) instead of the password. `username=` still picks whose music and playlists play. |
+| In the game | In `jellyfin.ini` | Default | What it does |
+| :--- | :--- | :--- | :--- |
+| Sources → **Jellyfin** | `enabled` | On (`1`) | Off keeps your login and choices for later. |
+| Sources → **Library** | `library` | On (`1`) | Adds **Jellyfin Library**, all the music the user can see (album by album when Shuffle is off). |
+| Sources → **Shuffle** | `shuffle` | On (`1`) | Adds **Jellyfin Shuffle**, 500 random songs chosen by the server each time the game starts. |
+| Sources → **Playlists** | `playlist` | On (`*`) | Adds every music playlist as its own source. To choose some, use one `playlist=Name` line for each in `jellyfin.ini`; turning Playlists off in the game keeps those. `playlist=` empty adds none. |
+| Advanced → Jellyfin → **Max bitrate** | `max_bitrate` | `0` | Has the server convert songs above this many kbit/s to MP3 (32 to 320). `0` plays them as they are. |
+| Advanced → Jellyfin → **Cache size** | `cache_mb` | `2048` | Limits the song cache in `cache\jellyfin`, in MiB. |
+| Advanced → Jellyfin → **API key** | `api_key` | empty | Logs in with an API key (**Dashboard → API Keys**) instead of the password. Username still picks whose music and playlists play. |
 
-**Your login:** The mod sends the password only to log in, once per game start, and then uses the token Jellyfin gives it; it appears in Jellyfin's **Dashboard → Devices** as *GTA6 Custom Radio* on *GTA VI*. It doesn't write your username, password, API key or token to `radio.log`. The password is readable in `jellyfin.ini`, so **keep that file private**. Outside your home network, use an `https://` address: on plain `http://`, others on the way can read the password. Windows must trust the server's certificate.
+**Your login:** The mod sends the password only to log in, once per game start, and then uses the token Jellyfin gives it; it appears in Jellyfin's **Dashboard → Devices** as *GTA6 Custom Radio* on *GTA VI*. It doesn't write your username, password, API key or token to `radio.log`, and the menu shows the password and API key as stars. The password is readable in `jellyfin.ini`, so **keep that file private**. Outside your home network, use an `https://` address: on plain `http://`, others on the way can read the password. Windows must trust the server's certificate.
 
-**If it doesn't play:** Search `radio.log` for `jellyfin:`. If the server is off, the mod tries again every 30 seconds while the game and your other sources keep working. After a wrong username or password it stops until you restart: Jellyfin locks an account after a few wrong passwords.
+**If it doesn't play:** Check the status under the **Jellyfin** switch in Sources, or search `radio.log` for `jellyfin:`. If the server is off, the mod tries again every 30 seconds while the game and your other sources keep working. After a wrong username or password it stops until you restart: Jellyfin locks an account after a few wrong passwords.
 
 Formats the mod can't play, such as Opus, are converted to MP3 by the server. The user needs **Allow audio playback that requires transcoding** in Jellyfin's user settings for that.
 

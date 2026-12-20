@@ -185,7 +185,7 @@ If the game is set to open the radio wheel with a single **press** of D-pad Left
 
 **Subsonic** servers (Navidrome, Gonic and others) are configured in `subsonic.ini` next to `radio.ini`. It stores the server, username, password, the choice of library, shuffle and playlist sources, a bitrate limit and the cache limit. Edit it outside the game and restart to reconnect. The game menu does not display the login. See [Subsonic](README.md#subsonic-navidrome-gonic-and-others) for each key.
 
-**Jellyfin** is configured in `jellyfin.ini` next to `radio.ini`. It stores the server, username, password or API key, the choice of library, shuffle and playlist sources, a bitrate limit and the cache limit. Edit it outside the game and restart to reconnect. The game menu does not display the login. See [Jellyfin](README.md#jellyfin) for each key.
+**Jellyfin** has a section of its own in the game menu: **Sources → Jellyfin** (on / off, server, username, password, library, shuffle and playlists) and **Advanced → Jellyfin** (API key, bitrate limit and cache size). These settings are kept in `jellyfin.ini` next to `radio.ini`, not in `radio.ini`, and you can edit that file instead; the menu changes only the line it saves and keeps your other lines. The menu shows the password and API key as stars, and the **Jellyfin** switch shows the connection's status. Changes take effect after a restart. **Restore all** on Sources leaves the server and login alone. See [Jellyfin](README.md#jellyfin) for each setting.
 
 | Key | Where | Default | What it does |
 | --- | --- | --- | --- |

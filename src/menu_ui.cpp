@@ -86,6 +86,18 @@ static std::string effective_number(const Field &f,const std::string &value) {
     return value;
 }
 static bool shortcut(const Field &f) { return f.kind == "key" || f.kind == "pad"; }
+// Kept in jellyfin.ini, not radio.ini.
+static bool jellyfin_setting(const Field &f) { return f.key == "jellyfin" || f.key.starts_with("jellyfin_"); }
+// Never shown: the rows say "********", the editor a star for each character.
+static bool secret(const Field &f) { return f.key == "jellyfin_password" || f.key == "jellyfin_api_key"; }
+static std::string stars(const std::string &s) {
+    return std::string((size_t)std::count_if(s.begin(), s.end(), [](char c) { return (c & 0xc0) != 0x80; }), '*');
+}
+// What an editor shows of its text.
+static std::string typed(const Field &f, const std::string &s) {
+    if (s.empty()) return "(empty)";
+    return secret(f) ? stars(s) : s;
+}
 static std::string restart_notice(const Field &f) {
     if (f.key == "controls_preset") return "Saved. Restart the game to use the new controls.";
     return "Saved. Takes effect after restart.";
@@ -110,8 +122,10 @@ static std::string unit(const Field &f) {
     if (k == "scrub_step_seconds" || k == "vol_bar_seconds" || k == "now_playing_seconds" ||
         k == "pause_hold_seconds" || k == "repeat_hold_seconds" || k == "source_hold_seconds")
         return " s";
-    if (k == "youtube_cache_mb" || k == "youtube_preload_mb")
+    if (k == "youtube_cache_mb" || k == "youtube_preload_mb" || k == "jellyfin_cache_mb")
         return " MiB";
+    if (k == "jellyfin_max_bitrate")
+        return " kbit/s";
     if (k == "level_target")
         return " LUFS";
     return "";
@@ -165,17 +179,21 @@ void Menu::flush_slider(unsigned long long now) {
     pending_slider=nullptr;
     write_inline(*f,pending_value);
 }
+static double step(const Field &f);
 static std::string inline_position(const Field &f,float x) {
     const auto pos=std::clamp((x-inline_min)/(inline_max-inline_min),0.f,1.f);
     const double v=f.low+pos*(f.high-f.low);
-    // Round floats to a usable increment instead of persisting noisy pointer samples.
-    const double quantum=f.kind=="int" ? 1.0 : .1;
+    // Round floats to a usable increment instead of persisting noisy pointer samples. The Jellyfin
+    // sizes move in whole steps: a bitrate under 32 isn't one.
+    const double quantum=jellyfin_setting(f) ? step(f) : f.kind=="int" ? 1.0 : .1;
     return number(std::clamp(std::round(v/quantum)*quantum,f.low,f.high));
 }
 static double step(const Field &f) {
     const auto &k = f.key;
-    if (k == "youtube_cache_mb")
+    if (k == "youtube_cache_mb" || k == "jellyfin_cache_mb")
         return 256;
+    if (k == "jellyfin_max_bitrate")
+        return 32;
     if (k == "youtube_preload_mb")
         return 50;
     if (k == "youtube_preload_songs")
@@ -258,6 +276,10 @@ static std::string shown(const Field &f, const std::string &s) {
     }
     if (s.empty())
         return shortcut(f) ? "Unassigned" : "(empty)";
+    if (secret(f))
+        return "********";
+    if (f.key == "jellyfin_max_bitrate" && s == "0")
+        return "No limit";
     if (f.kind == "key") {
         if (auto name=key_name(key_code(upper(s))); !name.empty()) return name;
     }
@@ -306,6 +328,7 @@ bool Menu::show_field(const Field &f, Tier tier) const {
     }
     if (f.key == "pad_wheel_vol_up" || f.key == "pad_wheel_vol_down" || f.key == "volume_step")
         return get("wheel_volume") == "1";
+    if (f.key.starts_with("jellyfin_")) return get("jellyfin") == "1";
     if (f.key == "key_toggle" || f.key == "pad_toggle") return upper(get("mode")) != "RADIO_OFF";
     if (f.key.starts_with("youtube_preload")) {
         if (std::atoi(get("youtube_cache_mb").c_str()) <= 0) return false;
@@ -315,6 +338,15 @@ bool Menu::show_field(const Field &f, Tier tier) const {
     // A controls preset owns every shortcut; the rows show its bindings until Custom is chosen.
     if (shortcut(f) && preset_active() && preset_binding(f.key)) return false;
     return true;
+}
+std::string Menu::jellyfin_state() const {
+    if (auto running = act.jellyfin_status ? act.jellyfin_status() : std::string(); !running.empty()) return running;
+    auto get = [&](const char *name) -> const std::string & { return setting(*field(name)); };
+    if (get("jellyfin") != "1") return "Off.";
+    if (get("jellyfin_server").find_first_not_of(" \t") == std::string::npos ||
+        get("jellyfin_username").find_first_not_of(" \t") == std::string::npos)
+        return "Fill in Server and Username, then restart the game.";
+    return "Restart the game to connect.";
 }
 bool Menu::preset_active() const {
     return controls_preset(setting(*field("controls_preset"))) != nullptr;
@@ -762,12 +794,13 @@ void Menu::captured(const std::string &v) {
 }
 void Menu::save() {
     if (spec->tier == Tier::ini) return;
-    if (spec->kind=="text") {
+    if (spec->kind=="text" && !secret(*spec)) {   // a password can begin or end with a space
         const auto first=draft.find_first_not_of(" \t"), last=draft.find_last_not_of(" \t");
         draft=first==draft.npos ? "" : draft.substr(first,last-first+1);
     }
     if (!valid(*spec, draft)) {
-        message = numeric(*spec) ? "Enter a number from " + number(spec->low) + " to " + number(spec->high) + unit(*spec) + "."
+        message = spec->key == "jellyfin_max_bitrate"     ? "Enter 0 for no limit, or 32 to 320 kbit/s."
+                  : numeric(*spec) ? "Enter a number from " + number(spec->low) + " to " + number(spec->high) + unit(*spec) + "."
                   : spec->kind == "color"                        ? "Use six or eight hex digits, for example FD8AB4."
                   : spec->key == "custom_logo"                   ? "Enter a filename only, without a folder path."
                   : spec->key == "station_name" && draft.empty() ? "Enter a station name."
@@ -1016,6 +1049,7 @@ View Menu::view(unsigned long long now) const {
         if (auto f = field(binding ? id.substr(1) : id)) {
             v.description=f->description;
             v.note=f->note;
+            if (f->key=="jellyfin") v.note+="\n\nStatus: "+jellyfin_state();
             if (effective_number(*f,setting(*f))!=setting(*f))
                 v.note+=" Your saved value is outside the range. It stays saved until you change it.";
             v.defaults="Default: "+display(*f,f->def)+".";
@@ -1079,7 +1113,7 @@ View Menu::view(unsigned long long now) const {
             if (capture) v.hint="Esc or right-click: stop recording without changing the shortcut.";
             if (capture) v.detail = f.kind=="key" ? "Press a key, then select Save." : "Hold the buttons, release, then select Save.";
         } else {
-            v.value = shown(f, draft);
+            v.value = f.kind == "text" ? typed(f, draft) : shown(f, draft);
             v.detail +=
                 f.kind == "color" ? "   |   Enter RRGGBB or RRGGBBAA." : "   |   Type to replace, or paste text.";
             v.hint = r[v.selected].id == "char"

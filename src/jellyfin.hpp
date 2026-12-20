@@ -6,6 +6,7 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,7 @@
 namespace fm {
 
 struct JellyfinConfig {
+    bool enabled = true;    // the in-game Jellyfin switch: off keeps the rest
     std::wstring dir;       // plugins\gta6-custom-radio (songs are kept in cache\jellyfin)
     std::string server;     // e.g. http://192.168.1.20:8096, without a slash at the end
     std::string username;   // none of these three is ever written to the log
@@ -26,7 +28,7 @@ struct JellyfinConfig {
     int cache_mb = 2048;    // song cache size limit
     int retry_s = 30;       // between tries when the server doesn't answer (not in jellyfin.ini)
     int relogin_s = 60;     // a token refused sooner after its login isn't renewed (not in jellyfin.ini)
-    bool on() const { return !server.empty() && !username.empty(); }
+    bool on() const { return enabled && !server.empty() && !username.empty(); }
 };
 
 extern const char kDefaultJellyfinIni[];
@@ -52,5 +54,17 @@ SongCache& jellyfin_songs();
 
 // The Authorization header every request carries (token empty before the login).
 std::string jellyfin_authorization(const std::string& device_id, const std::string& token);
+
+// How the connection is going, for the in-game settings ("Connected ...", "Wrong username or password ...").
+// Empty before jellyfin_start. Never holds the password, API key or token.
+std::string jellyfin_status();
+
+// The in-game settings' view of jellyfin.ini. Their keys are "jellyfin" (enabled=), "jellyfin_server",
+// "jellyfin_username", "jellyfin_password", "jellyfin_api_key", "jellyfin_library", "jellyfin_shuffle",
+// "jellyfin_playlists" (1 = every music playlist, playlist=*), "jellyfin_max_bitrate" and "jellyfin_cache_mb".
+// jellyfin_menu_values: the values the plugin goes by, as the settings show them; a key the file leaves out
+// is left out. jellyfin_menu_edit: the file with one of them changed, its other lines kept as they are.
+std::map<std::string, std::string> jellyfin_menu_values(const std::string& ini);
+std::string jellyfin_menu_edit(const std::string& ini, const std::string& menu_key, const std::string& value);
 
 } // namespace fm
