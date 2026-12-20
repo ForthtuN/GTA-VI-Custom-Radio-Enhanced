@@ -1,4 +1,4 @@
-// json_lite.hpp  --  a small JSON reader (enough for yt-dlp's, Plex's and Subsonic's answers).
+// json_lite.hpp  --  a small JSON reader (enough for yt-dlp's, Plex's, Subsonic's and Jellyfin's answers).
 #pragma once
 
 #include <cstdlib>

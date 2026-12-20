@@ -1,5 +1,18 @@
 GTA6 Custom Radio adds your own **Custom** station to GTA VI's radio wheel (PC, game version 1.0.2.1, VISE).
-Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTube Music playlists, SoundCloud links, your Plex or Subsonic server, Spotify, Apple Music or TIDAL on it.
+Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTube Music playlists, SoundCloud links, your Plex, Subsonic or Jellyfin server, Spotify, Apple Music or TIDAL on it.
+
+### New in 1.9.4
+
+**Built for VISE 0.9.1.** Still runs on VISE 0.4.0 and newer.
+
+**New**
+
+- **Jellyfin servers**: your Jellyfin library, a shuffle of it and its music playlists as sources, set up in `jellyfin.ini` with your username and password or an API key. Songs the mod can't play as they are, such as Opus, come from the server converted to MP3.
+
+**Updating:** Close the game and run this release's installer (just `Install-GTA6-Custom-Radio.cmd` is enough: it downloads the newest version). Choose **[1] Install / Update**. If you already have **VISE 0.4.0 or newer**, choose **[2] Custom Radio only** at the VISE prompt, or **[1]** to update VISE to 0.9.1 too. Your music, settings and links stay in place; `jellyfin.ini` is added the first time the game starts. [Installation guide](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/v1.9.4/README.md#install-or-update)
+
+<details>
+<summary>Previous release (1.9.3)</summary>
 
 ### New in 1.9.3
 
@@ -9,6 +22,8 @@ Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTu
 - **The Now Playing card and bar were too small, in the wrong font, on VISE 0.5 and newer.** They now look the same on every VISE (PR #123, gcardoso93).
 
 **Updating:** Close the game and run this release's installer (just `Install-GTA6-Custom-Radio.cmd` is enough: it downloads the newest version). Choose **[1] Install / Update**. If you already have **VISE 0.4.0 or newer**, choose **[2] Custom Radio only** at the VISE prompt, or **[1]** to update VISE to 0.9.1 too. Your music, settings and links stay in place. [Installation guide](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/v1.9.3/README.md#install-or-update)
+
+</details>
 
 <details>
 <summary>Previous release (1.9.2)</summary>

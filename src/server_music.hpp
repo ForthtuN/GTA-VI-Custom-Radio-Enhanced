@@ -1,4 +1,4 @@
-// server_music.hpp  --  what the music servers (Plex, Subsonic) have in common (no game code here).
+// server_music.hpp  --  what the music servers (Plex, Subsonic, Jellyfin) have in common (no game code here).
 //
 // Songs on a server are downloaded as they come up (the playing one and the next) into a cache folder of
 // that server and play like local files: same decoders, same loudness evening-out, same sound through the
@@ -29,13 +29,22 @@ struct Get {
     std::string url;
     const wchar_t* agent = L"GTA6CustomRadio/1.0";
     std::wstring headers;                       // "Name: value\r\n" lines
+    const wchar_t* verb = L"GET";               // L"POST": `data` is what is sent (its Content-Type in headers)
+    std::string data;
+    const wchar_t* accept = L"application/json";
     bool lan_any_certificate = false;           // https to a home network address: don't check the certificate
     int receive_ms = 60000;                     // longest wait for the server to send something
     const std::atomic<bool>* quit = nullptr;    // gives up when set
 };
-// GET: the answer into *body, or (file set) into that file. Returns the HTTP status (0 = no answer, or it
-// broke off). Never logs: addresses can hold credentials.
+// GET (or get.verb): the answer into *body, or (file set) into that file. Returns the HTTP status (0 = no
+// answer, or it broke off). Never logs: addresses can hold credentials.
 unsigned long http_get(const Get& get, std::string* body, const std::wstring& file = {});
+
+// What a downloaded file really is, by its first bytes: an extension the mod's decoders play, or "". A server
+// can send something else than asked for (its own conversion settings, or an error message).
+std::string audio_type(const std::string& head);
+// The first bytes of a file ("" when it can't be read).
+std::string file_head(const std::wstring& file, size_t bytes = 4096);
 
 } // namespace server
 

@@ -700,7 +700,7 @@ void yt_set_preload(int mode,int songs,int mb)
 
 void yt_preload(const std::string& source,const std::vector<std::string>& all)
 {
-    std::vector<std::string> upcoming;   // YouTube songs only: a music server (Plex, Subsonic) keeps its own cache
+    std::vector<std::string> upcoming;   // YouTube songs only: a music server (Plex, Subsonic, Jellyfin) keeps its own cache
     upcoming.reserve(all.size());
     for (const auto& id : all)
         if (!id.empty() && !server_songs(id)) upcoming.push_back(id);
@@ -812,7 +812,7 @@ bool yt_downloading(const std::string& id)
 
 void yt_prefetch(const std::vector<std::string>& ids)
 {
-    // A music server's songs (Plex, Subsonic) go to that server's cache; the rest are YouTube's.
+    // A music server's songs (Plex, Subsonic, Jellyfin) go to that server's cache; the rest are YouTube's.
     std::vector<std::pair<SongCache*, std::vector<std::string>>> servers;
     std::vector<std::string> youtube;
     for (const auto& id : ids) {

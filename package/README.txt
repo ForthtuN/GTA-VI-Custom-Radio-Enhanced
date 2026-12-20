@@ -2,7 +2,8 @@ GTA6 CUSTOM RADIO
 =================
 
 Play your own station in GTA VI. Use local music, YouTube playlists, Plex,
-Subsonic servers (Navidrome, Gonic) or Spotify in a car or at a speaker.
+Subsonic servers (Navidrome, Gonic), Jellyfin or Spotify in a car or at a
+speaker.
 
 Rename your station and change controls in the pause menu. Use your own logo.
 Custom doesn't add in-game DJ breaks or commercials.
@@ -201,6 +202,40 @@ Formats the mod can't play, such as Opus, are converted to MP3 by the server,
 which needs FFmpeg for that. Gonic only converts for apps you've set up: in its
 web page, add an MP3 transcoding profile for the client GTA6CustomRadio.
 
+Jellyfin
+~~~~~~~~
+
+Start the game once, then open jellyfin.ini in your radio folder. Fill in server=
+with the address and port you open Jellyfin at in a browser, for example
+http://192.168.1.20:8096, and your Jellyfin username= and password=. Leave
+password= empty for a user without a password. Then restart the game.
+
+Choose what to add to Custom:
+
+- library=1 adds Jellyfin Library, all the music the user can see.
+- shuffle=1 adds Jellyfin Shuffle, 500 random songs chosen by the server each
+  time the game starts.
+- playlist=* adds every music playlist as its own source. To choose some, use
+  one playlist=Name line for each. Leave it empty for none.
+- max_bitrate= has the server convert songs above this many kbit/s to MP3 (32 to
+  320). 0 (the default) plays them as they are.
+- cache_mb= limits the song cache in cache\jellyfin (default 2048 MiB).
+- api_key= logs in with an API key (Dashboard > API Keys) instead of the
+  password. username= still picks whose music and playlists play.
+
+The mod sends the password only to log in, once per game start, and doesn't
+write your login to radio.log. The password is readable in jellyfin.ini: keep
+that file private. Outside your home network, use an https:// address. Windows
+must trust the server's certificate.
+
+If it doesn't play, search radio.log for "jellyfin:". If the server is off, the
+mod tries again every 30 seconds. After a wrong username or password it stops
+until you restart: Jellyfin locks an account after a few wrong passwords.
+
+Formats the mod can't play, such as Opus, are converted to MP3 by the server. The
+user needs "Allow audio playback that requires transcoding" in Jellyfin's user
+settings for that.
+
 LYRICS
 ------
 
@@ -256,9 +291,9 @@ DualSense, DualSense Edge and DualShock 4 work directly without DSX or DS4Window
 If your controller appears as an Xbox device, choose PlayStation under Appearance
 > Controller icons. This only changes the prompts.
 
-Previous song: For local, YouTube, Plex and Subsonic tracks, this restarts the
-current song once you're more than three seconds in. Press again near the
-beginning to go back a song. Spotify handles Previous itself.
+Previous song: For local, YouTube, Plex, Subsonic and Jellyfin tracks, this
+restarts the current song once you're more than three seconds in. Press again
+near the beginning to go back a song. Spotify handles Previous itself.
 
 Seeking: With Custom playing, release the accelerator or brake before using the
 triggers. A light press or a keyboard step moves one second. A full press moves
@@ -327,9 +362,9 @@ Match the other stations' volume
   separately.
 
 Play songs in order
-  Turn off Playback > Shuffle for local, YouTube, Plex and Subsonic tracks.
-  Spotify follows if supported. The shuffle shortcut only changes the current
-  session.
+  Turn off Playback > Shuffle for local, YouTube, Plex, Subsonic and Jellyfin
+  tracks. Spotify follows if supported. The shuffle shortcut only changes the
+  current session.
 
 Repeat a song
   Hold R3 on the radio wheel for 2 seconds while the song plays (X on Xbox,
@@ -485,16 +520,17 @@ Larp usually keeps its executable in bin. If vodka.exe is in the main folder, lo
 for plugins right there.
 
 Back up music, removed-music, radio.ini, youtube.txt, plex.txt, subsonic.ini,
-logo.png and any custom theme files before moving installations.
+jellyfin.ini, logo.png and any custom theme files before moving installations.
 
 Free up space or reset saved playback
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Close the game first.
 
-- cache holds downloaded YouTube songs, the separate cache\plex and
-  cache\subsonic folders and the remembered Subsonic lists. Clear only the cache
-  you want to rebuild. The mod will download those songs again.
+- cache holds downloaded YouTube songs, the separate cache\plex,
+  cache\subsonic and cache\jellyfin folders and the remembered Subsonic lists.
+  Clear only the cache you want to rebuild. The mod will download those songs
+  again.
 - tools contains YouTube helpers. Missing tools download again if
   youtube_auto_download=1.
 - loudness.txt stores measurements. Deleting it makes the mod measure songs again.
@@ -525,7 +561,8 @@ FAQ
 ---
 
 Can I add music while playing? Yes. Add files to music or links under Sources >
-YouTube Links. Plex and Subsonic configuration changes need a restart.
+YouTube Links. Plex, Subsonic and Jellyfin configuration changes need a
+restart.
 
 Can I use Spotify Free? Yes. The mod doesn't require Premium. Ads and Spotify's
 playback rules still apply.
@@ -632,7 +669,7 @@ executable.
 Report a problem with your runner, VISE and radio versions, the source, steps and
 symptoms. For cuts or crackling, include the track and approximate time. For
 missing or overlapping UI, include a screenshot and HUD size. Remove private
-details. Never post tokens, plex.txt or subsonic.ini.
+details. Never post tokens, plex.txt, subsonic.ini or jellyfin.ini.
 
 KNOWN LIMITATIONS
 -----------------
@@ -697,9 +734,9 @@ Mbappinho
 
 HELP AND LINKS
 --------------
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/main/SETTINGS.md
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/main/docs/pause-row.md
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/main/SETTINGS.md
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/main/docs/pause-row.md
 https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues
 
 See SOURCE.txt for the matching source. See LICENSE-NativeUI.txt and

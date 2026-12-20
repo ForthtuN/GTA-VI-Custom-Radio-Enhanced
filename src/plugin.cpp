@@ -42,6 +42,7 @@
 #include "youtube.hpp"
 #include "plex.hpp"
 #include "subsonic.hpp"
+#include "jellyfin.hpp"
 #include "spotify.hpp"
 #include "level.hpp"
 #include "lyrics.hpp"
@@ -334,7 +335,7 @@ const char kDefaultIni[] =
     "mute_game_radio=1\n"
     "shuffle=1\n"
     "; 1 = after a restart, Custom carries on with the song you were on, where you left it (music folder,\n"
-    "; YouTube / SoundCloud links, Plex and Subsonic; Spotify, Apple Music and TIDAL remember on their own)\n"
+    "; YouTube / SoundCloud links, Plex, Subsonic and Jellyfin; Spotify, Apple Music and TIDAL remember on their own)\n"
     "remember_position=0\n"
     "; Repeat: hold R3 on the radio wheel (pad_wheel_hold_repeat) to play the song again when it ends,\n"
     "; repeat_count times (0-99; 0 = until you repeat again or change the song). Every source but live streams.\n"
@@ -1136,7 +1137,7 @@ std::string g_saved_id, pending_source;
 std::string g_resume_source, g_resume_song;   // remember_position: the source id, and the song's file or id (UTF-8)
 double g_resume_pos = 0;
 std::array<std::string,fm::RadioEngine::kMaxStations> source_ids; // game tick owns these
-std::string plex_scope, subsonic_scope;   // empty = off
+std::string plex_scope, subsonic_scope, jellyfin_scope;   // empty = off
 
 // Persist opaque keys, not network addresses, credentials or link query parameters.
 static std::string source_key(const char* prefix, const std::string& value) {
@@ -1148,10 +1149,12 @@ static std::string youtube_id(const std::string& url) { return source_key("yt:",
 static std::string server_list_id(const std::string& scope, const std::string& key) { return scope+source_key("list:",key); }
 static std::string plex_id(const std::string& key) { return server_list_id(plex_scope,key); }
 static std::string subsonic_id(const std::string& key) { return server_list_id(subsonic_scope,key); }
+static std::string jellyfin_id(const std::string& key) { return server_list_id(jellyfin_scope,key); }
 // A source of a music server that is on: its list may still have to be read.
 static bool server_source(const std::string& id) {
     return (!plex_scope.empty() && id.starts_with(plex_scope)) ||
-           (!subsonic_scope.empty() && id.starts_with(subsonic_scope));
+           (!subsonic_scope.empty() && id.starts_with(subsonic_scope)) ||
+           (!jellyfin_scope.empty() && id.starts_with(jellyfin_scope));
 }
 
 int g_saved_station = -1;              // Custom's source (Local Music / stream index)
@@ -1757,7 +1760,7 @@ static void source_arrived(int i,const std::string& id) {
         if(pending_source!=id && pending_source!="legacy:"+narrow(g_engine.station_name(i)))return;
         if(g_engine.select_station(i))remember_source();
     } else if(i==g_engine.station_index() && g_saved_id!=id) {
-        // A named Plex or Subsonic entry was resolved to its permanent server playlist key.
+        // A named Plex, Subsonic or Jellyfin entry was resolved to its permanent server playlist key.
         remember_source();
     }
 }
@@ -2189,9 +2192,9 @@ void check_youtube_txt()
     if (reload_youtube_txt()) g_yt_txt_time = t;
 }
 
-// ---- lists read from a music server (Plex, Subsonic): songs of a source, or a new source ("*") -------
+// ---- lists read from a music server (Plex, Subsonic, Jellyfin): songs of a source, or a new source ("*") --
 struct ServerList {
-    const char* server;   // "plex" or "subsonic"
+    const char* server;   // "plex", "subsonic" or "jellyfin"
     int slot;             // its source, or -1 = a playlist to add
     std::string name, id;
     std::vector<fm::YtTrack> tracks;
@@ -3405,7 +3408,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     if (!host) return VISE_ERR_INVALID_ARG;
     if (host->abi_major != VISE_ABI_MAJOR || host->abi_minor < 1 || host->size < kAbi11TableSize)
         return VISE_ERR_ABI_MISMATCH;
-    if (const auto status = vise::fill_info(info, "gta6-custom-radio", "1.9.3", "based on GTA6-FM by mastersword64"); status != VISE_OK)
+    if (const auto status = vise::fill_info(info, "gta6-custom-radio", "1.9.4", "based on GTA6-FM by mastersword64"); status != VISE_OK)
         return status;
     if (info->abi_minor > host->abi_minor) info->abi_minor = host->abi_minor;
     const std::wstring mdir = module_dir();
@@ -3586,6 +3589,31 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     } else if (!subsonic.server.empty() || !subsonic.username.empty() || !subsonic.password.empty()) {
         logf("subsonic: subsonic.ini needs server=, username= and password= filled in; Subsonic is off");
     }
+    // Jellyfin: the same, from jellyfin.ini.
+    write_text_if_missing(dir + L"\\jellyfin.ini", fm::kDefaultJellyfinIni);
+    fm::JellyfinConfig jellyfin;
+    if (std::string text; read_text(dir + L"\\jellyfin.ini", text)) jellyfin = fm::jellyfin_parse(text);
+    const auto jellyfin_wanted = fm::jellyfin_sources(jellyfin);
+    std::vector<int> jellyfin_station;   // per jellyfin_wanted entry: its station, or -1 ("*", or no room)
+    if (jellyfin.on()) {
+        jellyfin_scope=source_key("jellyfin:",jellyfin.server)+":";
+        jellyfin.dir = dir;
+        for (const auto& w : jellyfin_wanted) {
+            if (w.kind == fm::JellyfinSource::all_playlists || stations.size() >= startup_source_limit) {
+                jellyfin_station.push_back(-1);
+                continue;
+            }
+            fm::Station s;
+            s.name = widen(w.name);
+            s.url = "jellyfin:" + (w.key.empty() ? "name:" + w.name : w.key);
+            s.youtube = true;   // songs come in a list, like a YouTube playlist's
+            jellyfin_station.push_back((int)stations.size());
+            stations.push_back(std::move(s));
+        }
+    } else if (!jellyfin.server.empty() || !jellyfin.username.empty() || !jellyfin.password.empty() ||
+               !jellyfin.api_key.empty()) {
+        logf("jellyfin: jellyfin.ini needs server= and username= filled in; Jellyfin is off");
+    }
 
     logf("custom-radio: %zu music files, mode=%s, data folder %s", files.size(),
          g_cfg.wheel_mode ? "wheel" : g_cfg.radio_off_mode ? "radio_off" : "hotkey", narrow(dir).c_str());
@@ -3626,9 +3654,12 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         }else if(s.url.starts_with("subsonic:")){
             const auto key=s.url.substr(9);
             source_ids[i]=key.starts_with("name:")?subsonic_scope+source_key("",key):subsonic_id(key);
+        }else if(s.url.starts_with("jellyfin:")){
+            const auto key=s.url.substr(9);
+            source_ids[i]=key.starts_with("name:")?jellyfin_scope+source_key("",key):jellyfin_id(key);
         }else source_ids[i]=youtube_id(s.url);
     }
-    const int start=initial_source(stations,plex.on() || subsonic.on());
+    const int start=initial_source(stations,plex.on() || subsonic.on() || jellyfin.on());
     if(pending_source.empty() && g_saved_id.empty() && !g_saved_source.empty() &&
        narrow(stations[start].name)==g_saved_source)g_saved_id=source_ids[start];
     logf("custom-radio: Custom starts on its last source: %s", narrow(stations[start].name).c_str());
@@ -3678,6 +3709,9 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     }
     if (subsonic.on()) {
         fm::subsonic_start(&logf, subsonic, subsonic_wanted, server_list_sink("subsonic", subsonic_station, subsonic_id));
+    }
+    if (jellyfin.on()) {
+        fm::jellyfin_start(&logf, jellyfin, jellyfin_wanted, server_list_sink("jellyfin", jellyfin_station, jellyfin_id));
     }
     g_game_vol = g_cfg.game_radio_volume;
     if (g_cfg.media_slider >= 0 && g_cfg.media_slider < 6)
@@ -3745,6 +3779,7 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host)
     remember_position(true);
     fm::logo_off_stop();
     fm::subsonic_stop();
+    fm::jellyfin_stop();
     fm::custom_logo_stop();
     fm::radio_objects_uninstall();
     fm::world_mix_uninstall();
