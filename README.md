@@ -4,7 +4,7 @@ Add your own station to GTA VI's radio wheel. Play local music, YouTube playlist
 
 Rename the station, change controls and manage music from the pause menu. Add your own [station logo](#station-logo) with a single image file. Tune in from a car or a speaker, or let other drivers and shops pick Custom too. Custom doesn't add in-game DJ breaks or commercials.
 
-**[Download installer](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/Install-GTA6-Custom-Radio.cmd)** · [Download ZIP](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/releases/latest/download/GTA6-Custom-Radio.zip) · [What's new](.github/release_notes.md) · [All settings](SETTINGS.md)
+**[Download installer](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/releases/latest/download/Install-GTA6-Custom-Radio.cmd)** · [Download ZIP](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/releases/latest/download/GTA6-Custom-Radio.zip) · [What's new](.github/release_notes.md) · [All settings](SETTINGS.md)
 
 ## Quick start
 
@@ -376,7 +376,7 @@ To remove the mod by hand, delete only `plugins\gta6-custom-radio.asi`.
 
 **Save the logs before restarting.** In the radio folder, `radio.log` covers the current run and `radio.log.1` keeps the previous non-empty log. Another restart can replace it. If there's no radio log, send `vise.log` from beside your standalone runner executable.
 
-[Report a problem](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt`, `subsonic.ini` or `jellyfin.ini`.
+[Report a problem](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt`, `subsonic.ini` or `jellyfin.ini`.
 
 ## Known limitations
 

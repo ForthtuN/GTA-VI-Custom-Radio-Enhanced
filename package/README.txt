@@ -734,10 +734,10 @@ Mbappinho
 
 HELP AND LINKS
 --------------
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/main/SETTINGS.md
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/main/docs/pause-row.md
-https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/main/SETTINGS.md
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/main/docs/pause-row.md
+https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/issues
 
 See SOURCE.txt for the matching source. See LICENSE-NativeUI.txt and
 LICENSE-MinHook.txt for the included components.

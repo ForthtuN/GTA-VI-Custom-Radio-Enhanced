@@ -171,7 +171,7 @@ bool http_get(const std::wstring& url, std::string& body, unsigned long& status)
     bool ok = false;
     if (req) {
         const wchar_t* hdr = L"Accept: application/json\r\n"
-                             L"User-Agent: GTA6CustomRadio/1.9.4 (lyrics; https://github.com/kunaiss/GTA-6-Custom-Radio-Station)\r\n";
+                             L"User-Agent: GTA6CustomRadio/1.9.4 (lyrics; https://github.com/Sleepsong/GTA-6-Custom-Radio-Station)\r\n";
         if (WinHttpSendRequest(req, hdr, (DWORD)-1L, nullptr, 0, 0, 0) && WinHttpReceiveResponse(req, nullptr)) {
             DWORD sz = sizeof status;
             WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz,

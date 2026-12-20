@@ -9,7 +9,7 @@ Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTu
 
 - **Jellyfin servers**: your Jellyfin library, a shuffle of it and its music playlists as sources, set up in `jellyfin.ini` with your username and password or an API key. Songs the mod can't play as they are, such as Opus, come from the server converted to MP3.
 
-**Updating:** Close the game and run this release's installer (just `Install-GTA6-Custom-Radio.cmd` is enough: it downloads the newest version). Choose **[1] Install / Update**. If you already have **VISE 0.4.0 or newer**, choose **[2] Custom Radio only** at the VISE prompt, or **[1]** to update VISE to 0.9.1 too. Your music, settings and links stay in place; `jellyfin.ini` is added the first time the game starts. [Installation guide](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/blob/v1.9.4/README.md#install-or-update)
+**Updating:** Close the game and run this release's installer (just `Install-GTA6-Custom-Radio.cmd` is enough: it downloads the newest version). Choose **[1] Install / Update**. If you already have **VISE 0.4.0 or newer**, choose **[2] Custom Radio only** at the VISE prompt, or **[1]** to update VISE to 0.9.1 too. Your music, settings and links stay in place; `jellyfin.ini` is added the first time the game starts. [Installation guide](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/blob/v1.9.4/README.md#install-or-update)
 
 <details>
 <summary>Previous release (1.9.3)</summary>
