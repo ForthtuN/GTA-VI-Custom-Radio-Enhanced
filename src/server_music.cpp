@@ -2,6 +2,7 @@
 #include "server_music.hpp"
 #include "plex.hpp"
 #include "subsonic.hpp"
+#include "jellyfin.hpp"
 
 #include <windows.h>
 #include <winhttp.h>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 
 namespace fm {
@@ -105,7 +107,7 @@ unsigned long http_get(const Get& get, std::string* body, const std::wstring& fi
     WinHttpSetTimeouts(ses, 5000, 8000, 15000, get.receive_ms);
     HINTERNET con = WinHttpConnect(ses, host.data(), uc.nPort, 0);
     const bool https = uc.nScheme == INTERNET_SCHEME_HTTPS;
-    HINTERNET req = con ? WinHttpOpenRequest(con, L"GET", target.c_str(), nullptr, nullptr, nullptr,
+    HINTERNET req = con ? WinHttpOpenRequest(con, get.verb, target.c_str(), nullptr, nullptr, nullptr,
                                              https ? WINHTTP_FLAG_SECURE : 0)
                         : nullptr;
     unsigned long status = 0;
@@ -120,8 +122,11 @@ unsigned long http_get(const Get& get, std::string* body, const std::wstring& fi
                       SECURITY_FLAG_IGNORE_CERT_DATE_INVALID;
             WinHttpSetOption(req, WINHTTP_OPTION_SECURITY_FLAGS, &f, sizeof f);
         }
-        const std::wstring hdr = L"Accept: application/json\r\n" + get.headers;
-        if (call.wait(WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1L, nullptr, 0, 0, context)) &&
+        const std::wstring hdr = L"Accept: " + std::wstring(get.accept) + L"\r\n" + get.headers;
+        // The body stays in `get` until this function returns: WinHTTP reads it while sending.
+        void* data = get.data.empty() ? WINHTTP_NO_REQUEST_DATA : (void*)get.data.data();
+        const DWORD size = (DWORD)get.data.size();
+        if (call.wait(WinHttpSendRequest(req, hdr.c_str(), (DWORD)-1L, data, size, size, context)) &&
             call.wait(WinHttpReceiveResponse(req, nullptr))) {
             DWORD sz = sizeof status;
             WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr);
@@ -158,6 +163,31 @@ unsigned long http_get(const Get& get, std::string* body, const std::wstring& fi
     if (con) WinHttpCloseHandle(con);
     WinHttpCloseHandle(ses);
     return status;
+}
+
+std::string audio_type(const std::string& h)
+{
+    const auto at = [&](size_t i, const char* s) { return h.compare(i, strlen(s), s) == 0; };
+    if (h.size() < 12) return {};
+    if (at(0, "fLaC")) return ".flac";
+    if (at(0, "ID3")) return ".mp3";
+    if (at(0, "RIFF") && at(8, "WAVE")) return ".wav";
+    if (at(0, "OggS")) return h.substr(0, 64).find("\x01vorbis") != std::string::npos ? ".ogg" : "";   // not Opus
+    if (at(4, "ftyp")) return ".m4a";
+    if (at(0, "\x30\x26\xB2\x75")) return ".wma";
+    const unsigned char a = (unsigned char)h[0], b = (unsigned char)h[1];
+    if (a == 0xFF && (b & 0xF6) == 0xF0) return ".aac";
+    if (a == 0xFF && (b & 0xE0) == 0xE0 && (b & 0x06)) return ".mp3";
+    return {};
+}
+
+std::string file_head(const std::wstring& file, size_t bytes)
+{
+    std::string s(bytes, '\0');
+    FILE* f = _wfopen(file.c_str(), L"rb");
+    s.resize(f ? fread(s.data(), 1, s.size(), f) : 0);
+    if (f) fclose(f);
+    return s;
 }
 
 } // namespace server
@@ -306,7 +336,7 @@ void SongCache::fetch_now(const std::string& id)
 
 SongCache* server_songs(const std::string& id)
 {
-    for (SongCache* c : {&plex_songs(), &subsonic_songs()})
+    for (SongCache* c : {&plex_songs(), &subsonic_songs(), &jellyfin_songs()})
         if (c->owns(id)) return c;
     return nullptr;
 }

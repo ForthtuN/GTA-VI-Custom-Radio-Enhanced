@@ -1,6 +1,6 @@
 # GTA6 Custom Radio
 
-Add your own station to GTA VI's radio wheel. Play local music, YouTube playlists, Plex, Subsonic servers (Navidrome, Gonic) or Spotify. With game audio on, you can hear the music coming from your car, muffled through closed doors and fading as you walk away.
+Add your own station to GTA VI's radio wheel. Play local music, YouTube playlists, Plex, Subsonic servers (Navidrome, Gonic), Jellyfin or Spotify. With game audio on, you can hear the music coming from your car, muffled through closed doors and fading as you walk away.
 
 Rename the station, change controls and manage music from the pause menu. Add your own [station logo](#station-logo) with a single image file. Tune in from a car or a speaker, or let other drivers and shops pick Custom too. Custom doesn't add in-game DJ breaks or commercials.
 
@@ -127,6 +127,27 @@ Choose what to add to Custom:
 
 Formats the mod can't play, such as Opus, are converted to MP3 by the server, which needs FFmpeg for that. **Gonic** only converts for apps you've set up: in its web page, add an MP3 transcoding profile for the client `GTA6CustomRadio`.
 
+### Jellyfin
+
+Start the game once, then open `jellyfin.ini` in your [radio folder](#where-your-files-live). Fill in `server=` with the address and port you open Jellyfin at in a browser, for example `http://192.168.1.20:8096`, and your Jellyfin `username=` and `password=`. Leave `password=` empty for a user without a password. Then restart the game.
+
+Choose what to add to Custom:
+
+| Key | Default | What it does |
+| :--- | :--- | :--- |
+| `library` | `1` | Adds **Jellyfin Library**, all the music the user can see (album by album when Shuffle is off). |
+| `shuffle` | `1` | Adds **Jellyfin Shuffle**, 500 random songs chosen by the server each time the game starts. |
+| `playlist` | `*` | `*` adds every music playlist as its own source. To choose some, use one `playlist=Name` line for each. Leave it empty for none. |
+| `max_bitrate` | `0` | Has the server convert songs above this many kbit/s to MP3 (32 to 320). `0` plays them as they are. |
+| `cache_mb` | `2048` | Limits the song cache in `cache\jellyfin`, in MiB. |
+| `api_key` | empty | Logs in with an API key (**Dashboard → API Keys**) instead of the password. `username=` still picks whose music and playlists play. |
+
+**Your login:** The mod sends the password only to log in, once per game start, and then uses the token Jellyfin gives it; it appears in Jellyfin's **Dashboard → Devices** as *GTA6 Custom Radio* on *GTA VI*. It doesn't write your username, password, API key or token to `radio.log`. The password is readable in `jellyfin.ini`, so **keep that file private**. Outside your home network, use an `https://` address: on plain `http://`, others on the way can read the password. Windows must trust the server's certificate.
+
+**If it doesn't play:** Search `radio.log` for `jellyfin:`. If the server is off, the mod tries again every 30 seconds while the game and your other sources keep working. After a wrong username or password it stops until you restart: Jellyfin locks an account after a few wrong passwords.
+
+Formats the mod can't play, such as Opus, are converted to MP3 by the server. The user needs **Allow audio playback that requires transcoding** in Jellyfin's user settings for that.
+
 ## Controls
 
 These are the defaults for a fresh install (`controls_preset=custom`). Updates keep your existing bindings. The wheel shows your assigned shortcuts. A dash means unassigned. The Custom on/off shortcut and controller shortcuts for when the wheel is closed start unassigned.
@@ -146,7 +167,7 @@ These are the defaults for a fresh install (`controls_preset=custom`). Updates k
 
 DualSense, DualSense Edge and DualShock 4 work directly without DSX or DS4Windows. If your controller appears as an Xbox device, choose PlayStation under **Appearance → Controller icons**. This only changes the prompts.
 
-**Previous song:** For local, YouTube, Plex and Subsonic tracks, this restarts the current song once you're more than three seconds in. Press again near the beginning to go back a song. Spotify handles Previous itself.
+**Previous song:** For local, YouTube, Plex, Subsonic and Jellyfin tracks, this restarts the current song once you're more than three seconds in. Press again near the beginning to go back a song. Spotify handles Previous itself.
 
 **Seeking:** With Custom playing, release the accelerator or brake before using the triggers. A light press or a keyboard step moves one second. A full press moves five seconds by default. Adjust **Seek step** under **Controls → Controller - Radio wheel**. Hold to repeat. Live streams can't seek. Spotify controls depend on the player.
 
@@ -185,10 +206,10 @@ Open **Pause → Custom Radio Settings**, directly below **Settings**. There's n
 | I want to… | What to change |
 | :--- | :--- |
 | Match the other stations' volume | In **Playback**, start with Custom at **90%** and built-in stations at **100%**. With game audio, these are roughly equal. It varies by song. The two levels save separately. |
-| Play songs in order | Turn off **Playback → Shuffle** for local, YouTube, Plex and Subsonic tracks. Spotify follows if supported. The shuffle shortcut only changes the current session. |
+| Play songs in order | Turn off **Playback → Shuffle** for local, YouTube, Plex, Subsonic and Jellyfin tracks. Spotify follows if supported. The shuffle shortcut only changes the current session. |
 | Repeat a song | Hold **R3** on the radio wheel for 2 seconds while the song plays (**X** on Xbox, **Square** on PlayStation or `[` on keyboard with a controls preset); hold again to stop. **Playback → Repeat times** sets how many more times it plays (0 = until you stop it). Works on every source but live streams. If play / pause is also on R3, a quick press plays or pauses. |
 | Play music kept in another folder | Put a Windows shortcut to that folder in the `music` folder. Its songs play on Custom without being copied. |
-| Carry on after a restart | Turn on **Sources → Remember song position**. When the game starts again, Custom plays the song you were on, from where you left it. It works for the music folder, YouTube and SoundCloud links, Plex and Subsonic. Spotify, Apple Music and TIDAL remember on their own. |
+| Carry on after a restart | Turn on **Sources → Remember song position**. When the game starts again, Custom plays the song you were on, from where you left it. It works for the music folder, YouTube and SoundCloud links, Plex, Subsonic and Jellyfin. Spotify, Apple Music and TIDAL remember on their own. |
 | Resume where I left off when tuning back in | Turn off **Playback → Radio Clock**. By default, track lists keep moving while you're tuned away or out of range. Pausing stops the clock. Spotify and live streams are excluded. |
 | Even out quiet and loud songs | **Playback → Even out song volume** is on by default. Custom uses ReplayGain tags or measures the track. Adjust the target under **Advanced → Audio**. Changes start with the next song. |
 | Hear Custom in other cars | With game audio on, set **World → Genre filter** to **Any taste**, then adjust **Custom Radio chance**. At 10%, about one in ten eligible station choices is Custom. Fixed stations and radios already playing don't change. Choose **Off** to stop new picks. For different chances in cars and in places (shops, bars, clubs), set `car_share` and `place_share` in `radio.ini`. |
@@ -285,14 +306,14 @@ Turn off **Custom Radio** in the launcher but leave the integrated host on. Sele
 
 Larp usually keeps its executable in `bin`. If `vodka.exe` is in the main folder, look for `plugins` right there.
 
-**Back up** `music`, `removed-music`, `radio.ini`, `youtube.txt`, `plex.txt`, `subsonic.ini`, `logo.png` and any custom theme files before moving installations.
+**Back up** `music`, `removed-music`, `radio.ini`, `youtube.txt`, `plex.txt`, `subsonic.ini`, `jellyfin.ini`, `logo.png` and any custom theme files before moving installations.
 
 <details>
 <summary>Free up space or reset saved playback</summary>
 
 Close the game first.
 
-- `cache` holds downloaded YouTube songs, the separate `cache\plex` and `cache\subsonic` folders and the remembered Subsonic lists in `subsonic-lists.json`. Clear only the cache you want to rebuild. The mod will download those songs again.
+- `cache` holds downloaded YouTube songs, the separate `cache\plex`, `cache\subsonic` and `cache\jellyfin` folders and the remembered Subsonic lists in `subsonic-lists.json`. Clear only the cache you want to rebuild. The mod will download those songs again.
 - `tools` contains YouTube helpers. Missing tools download again if `youtube_auto_download=1`.
 - `loudness.txt` stores measurements. Deleting it makes the mod measure songs again.
 - `state.ini` remembers the last station and source. Remove it only to forget those choices.
@@ -316,7 +337,7 @@ To remove the mod by hand, delete only `plugins\gta6-custom-radio.asi`.
 
 ## FAQ
 
-**Can I add music while playing?** Yes. Add files to `music` or links under **Sources → YouTube Links**. Plex and Subsonic configuration changes need a restart.
+**Can I add music while playing?** Yes. Add files to `music` or links under **Sources → YouTube Links**. Plex, Subsonic and Jellyfin configuration changes need a restart.
 
 **Can I use Spotify Free?** Yes. The mod doesn't require Premium. Ads and [Spotify's playback rules](https://support.spotify.com/us/article/shuffle-play/) still apply.
 
@@ -355,7 +376,7 @@ To remove the mod by hand, delete only `plugins\gta6-custom-radio.asi`.
 
 **Save the logs before restarting.** In the radio folder, `radio.log` covers the current run and `radio.log.1` keeps the previous non-empty log. Another restart can replace it. If there's no radio log, send `vise.log` from beside your standalone runner executable.
 
-[Report a problem](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt` or `subsonic.ini`.
+[Report a problem](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt`, `subsonic.ini` or `jellyfin.ini`.
 
 ## Known limitations
 
