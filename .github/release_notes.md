@@ -1,5 +1,11 @@
 GTA6 Custom Radio adds your own **Custom** station to GTA VI's radio wheel (PC, game version 1.0.2.1, VISE).
-Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTube Music playlists, SoundCloud links, your Plex or Subsonic server, Spotify, Apple Music or TIDAL on it.
+Play your own music (MP3, FLAC, WAV, OGG, MP4 / M4A / AAC, WMA), YouTube / YouTube Music playlists, SoundCloud links, your Plex, Subsonic or Jellyfin server, Spotify, Apple Music or TIDAL on it.
+
+### New in the next release
+
+**New**
+
+- **Jellyfin servers**: your Jellyfin library, a shuffle of it and its music playlists as sources, set up in `jellyfin.ini` with your username and password or an API key. Songs the mod can't play as they are, such as Opus, come from the server converted to MP3.
 
 ### New in 1.9.3
 
