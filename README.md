@@ -376,7 +376,7 @@ To remove the mod by hand, delete only `plugins\gta6-custom-radio.asi`.
 
 **Save the logs before restarting.** In the radio folder, `radio.log` covers the current run and `radio.log.1` keeps the previous non-empty log. Another restart can replace it. If there's no radio log, send `vise.log` from beside your standalone runner executable.
 
-[Report a problem](https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt`, `subsonic.ini` or `jellyfin.ini`.
+[Report a problem](https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues) with your runner, VISE and radio versions, the source, steps and symptoms. For cuts or crackling, include the track and approximate time. For missing or overlapping UI, include a screenshot and HUD size. Remove private details. Never post tokens, `plex.txt`, `subsonic.ini` or `jellyfin.ini`.
 
 ## Known limitations
 

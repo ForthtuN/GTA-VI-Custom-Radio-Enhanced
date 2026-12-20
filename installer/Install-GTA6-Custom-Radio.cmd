@@ -45,7 +45,7 @@ try {
 $MOD_REPO      = 'Sleepsong/GTA-6-Custom-Radio-Station'
 $MOD_ASSET     = 'GTA6-Custom-Radio.zip'
 $MOD_PAGE      = 'https://github.com/Sleepsong/GTA-6-Custom-Radio-Station'
-$MOD_ISSUES    = 'https://github.com/Sleepsong/GTA-6-Custom-Radio-Station/issues'
+$MOD_ISSUES    = 'https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues'
 $VISE_REPO     = 'letilav0/VISE'
 $VISE_ASSET_RE = '^VISE-Runner-Bundle-.*-windows-x64\.zip$'
 $DATA_NAME     = 'gta6-custom-radio'               # the mod's folder in plugins\
