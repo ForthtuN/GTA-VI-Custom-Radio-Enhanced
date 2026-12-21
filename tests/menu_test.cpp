@@ -222,7 +222,12 @@ int main(int argc, char **argv) {
     T(values(cfg).at("playlist_mode")=="0");
     T(field("pause_when_unfocused")->label=="Pause when unfocused" && field("pause_when_unfocused")->def=="0");
     T(values(cfg).at("radio_clock")=="1" && values(cfg).at("pause_when_unfocused")=="0");
-    T(keys.size() == 126 && !keys.count("pad_scrub_hold"));
+    // The full upstream 1.9.5 catalogue plus exactly FortuN's Playlist Mode.
+    T(keys.size() == 126 + 1 && keys.count("playlist_mode") == 1 && !keys.count("pad_scrub_hold"));
+    for (const char* key : {"jellyfin", "jellyfin_server", "jellyfin_username", "jellyfin_password",
+                            "jellyfin_library", "jellyfin_shuffle", "jellyfin_playlists",
+                            "jellyfin_api_key", "jellyfin_max_bitrate", "jellyfin_cache_mb"})
+        T(keys.count(key) == 1);
     T(keys.count("key_add_youtube") == 0 && keys.count("pad_add_youtube") == 0);
     T(field("now_playing") && field("now_playing")->def == "1" && valid(*field("now_playing"), "2"));
     T(field("now_playing_x")->tier == Tier::ini && field("now_playing_y")->tier == Tier::ini);

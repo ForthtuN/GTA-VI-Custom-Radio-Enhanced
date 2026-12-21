@@ -248,7 +248,8 @@ static int check_native_radio(){
         REQUIRE(help.find("Saves automatically.")==std::string::npos);
     }
     REQUIRE(!field("pad_scrub_hold") && ix("pad_scrub_hold")==n.items().size());
-    REQUIRE(expected==92 && hidden==34);
+    REQUIRE(expected==92+1 && hidden==34); // upstream rows, plus FortuN Playlist Mode
+    REQUIRE(row("jellyfin").tab=="SOURCES" && row("jellyfin_api_key").tab=="ADVANCED");
     REQUIRE(row("playlist_mode").label=="Playlist Mode" && row("playlist_mode").tab=="PLAYBACK");
     REQUIRE(row("playlist_mode").help.find("Radio Clock")!=std::string::npos);
     REQUIRE(row("playlist_mode").help.find("Spotify and live streams")!=std::string::npos);
@@ -260,7 +261,7 @@ static int check_native_radio(){
     REQUIRE(row("now_playing").help.find("\nEvery song:")!=std::string::npos);
     REQUIRE(row("spotify_player").help.find("\nWeb player:")!=std::string::npos);
     REQUIRE(row("world_genre").help.find("\nOff:")!=std::string::npos);
-    std::cout<<"PASS menu copy: 81 settings; separate defaults, controls, options and tips.\n";
+    std::cout<<"PASS menu copy: 93 settings; separate defaults, controls, options and tips.\n";
     REQUIRE(row("volume").current==78 && row("volume").help.find("90%")!=std::string::npos);
     REQUIRE(change("volume",62) && change("volume",63) && !saves);
     REQUIRE(n.update(UINT64_MAX) && saves==1 && data["volume"]=="63");
@@ -387,8 +388,8 @@ static int check_native_radio(){
     }
     REQUIRE(controls==std::vector<std::string>({"PRESET","CONTROLLER - RADIO WHEEL","KEYBOARD SHORTCUTS"}));
     REQUIRE(advanced==std::vector<std::string>({"AUDIO","PLAYBACK","YOUTUBE","SPOTIFY","SPOTIFAST / SOLOIST","APPLE MUSIC","TIDAL","JELLYFIN","CONTROLLER - ANYTIME"}));
-    if(n.items().size()!=94)std::fprintf(stderr,"native rows: %zu\n",n.items().size());
-    REQUIRE(n.items().size()==94);
+    if(n.items().size()!=94+1)std::fprintf(stderr,"native rows: %zu\n",n.items().size());
+    REQUIRE(n.items().size()==94+1);
     REQUIRE(change("key_vol_down") && change("record") && n.input("[",false,true) && change("save"));
     REQUIRE(change("key_vol_up") && change("record") && n.input("]",false,true) && change("save"));
     REQUIRE(command(8,"key_vol_up") && data["key_vol_up"]=="=" && data["key_vol_down"]=="[");
