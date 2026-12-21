@@ -248,7 +248,7 @@ static int check_native_radio(){
         REQUIRE(help.find("Saves automatically.")==std::string::npos);
     }
     REQUIRE(!field("pad_scrub_hold") && ix("pad_scrub_hold")==n.items().size());
-    REQUIRE(expected==83 && hidden==34);
+    REQUIRE(expected==92 && hidden==34);
     REQUIRE(row("playlist_mode").label=="Playlist Mode" && row("playlist_mode").tab=="PLAYBACK");
     REQUIRE(row("playlist_mode").help.find("Radio Clock")!=std::string::npos);
     REQUIRE(row("playlist_mode").help.find("Spotify and live streams")!=std::string::npos);
@@ -386,9 +386,9 @@ static int check_native_radio(){
             REQUIRE(item.kind==NativeRow::slider && (item.flags & NativeRow::exact));
     }
     REQUIRE(controls==std::vector<std::string>({"PRESET","CONTROLLER - RADIO WHEEL","KEYBOARD SHORTCUTS"}));
-    REQUIRE(advanced==std::vector<std::string>({"AUDIO","PLAYBACK","YOUTUBE","SPOTIFY","SPOTIFAST / SOLOIST","APPLE MUSIC","TIDAL","CONTROLLER - ANYTIME"}));
-    if(n.items().size()!=85)std::fprintf(stderr,"native rows: %zu\n",n.items().size());
-    REQUIRE(n.items().size()==85);
+    REQUIRE(advanced==std::vector<std::string>({"AUDIO","PLAYBACK","YOUTUBE","SPOTIFY","SPOTIFAST / SOLOIST","APPLE MUSIC","TIDAL","JELLYFIN","CONTROLLER - ANYTIME"}));
+    if(n.items().size()!=94)std::fprintf(stderr,"native rows: %zu\n",n.items().size());
+    REQUIRE(n.items().size()==94);
     REQUIRE(change("key_vol_down") && change("record") && n.input("[",false,true) && change("save"));
     REQUIRE(change("key_vol_up") && change("record") && n.input("]",false,true) && change("save"));
     REQUIRE(command(8,"key_vol_up") && data["key_vol_up"]=="=" && data["key_vol_down"]=="[");
@@ -579,6 +579,43 @@ static int check_native_radio(){
     n.tab(1);REQUIRE(change("apple_music",0));n.tab(5);
     REQUIRE(!row("apple_music_player").enabled);
     std::cout<<"PASS native audio meters: 303 positions, signed labels, exact entry, reset and Spotify / Apple Music routing.\n";
+    {
+        // Sources > Jellyfin: a section of its own, the login typed in and never shown, Restore all leaves it.
+        std::string jf_status;
+        a.jellyfin_status=[&]{return jf_status;};
+        n.close();n.open(a);n.tab(1);
+        std::vector<std::string> sources;
+        for(const auto& item:n.items())
+            if(item.tab=="SOURCES" && (sources.empty() || sources.back()!=item.section))sources.push_back(item.section);
+        REQUIRE(sources==std::vector<std::string>({"LIBRARY","SOURCES","JELLYFIN"}));
+        REQUIRE(row("jellyfin").label=="Jellyfin" && row("jellyfin_server").label=="Server: (empty)" &&
+                row("jellyfin_playlists").label=="Playlists");
+        REQUIRE(row("jellyfin").help.find("Status: Fill in Server and Username, then restart the game.")!=std::string::npos);
+        REQUIRE(change("jellyfin_server") && n.typing() && n.input("192.168.1.20:8096") && change("save"));
+        REQUIRE(data["jellyfin_server"]=="192.168.1.20:8096" && row("jellyfin_server").label=="Server: 192.168.1.20:8096");
+        REQUIRE(change("jellyfin_username") && n.input("dj") && change("save") && data["jellyfin_username"]=="dj");
+        REQUIRE(change("jellyfin_password") && change("paste") && row("save").label=="Save: *****");
+        REQUIRE(change("picker",24) && change("append") && row("save").label=="Save: ******" && change("save"));
+        REQUIRE(data["jellyfin_password"]=="pasteX" && row("jellyfin_password").label=="Password: ********");
+        for(const auto& item:n.items())REQUIRE(item.label.find("pasteX")==std::string::npos && item.help.find("pasteX")==std::string::npos);
+        REQUIRE(row("jellyfin").help.find("Status: Restart the game to connect.")!=std::string::npos);
+        jf_status="Connected (Jellyfin 10.11.5): 3 sources on Custom. Switch to them on the radio wheel.";
+        REQUIRE(n.update(UINT64_MAX) && row("jellyfin").help.find("Status: "+jf_status)!=std::string::npos);
+        REQUIRE(change("jellyfin_shuffle",0) && data["jellyfin_shuffle"]=="0");
+        REQUIRE(change("jellyfin",0) && !row("jellyfin_server").enabled);
+        REQUIRE(row("jellyfin_server").help.find("Turn on Jellyfin first.")!=std::string::npos);
+        REQUIRE(command(9,"jellyfin") && data["jellyfin"]=="1" && data["jellyfin_shuffle"]=="1");
+        REQUIRE(data["jellyfin_server"]=="192.168.1.20:8096" && data["jellyfin_password"]=="pasteX");
+        REQUIRE(command(8,"jellyfin_password") && data["jellyfin_password"].empty());
+        n.tab(5);
+        REQUIRE(row("jellyfin_api_key").section=="JELLYFIN" && row("jellyfin_api_key").label=="API key: (empty)");
+        REQUIRE(row("jellyfin_max_bitrate").step==32 && row("jellyfin_cache_mb").minimum==256 && row("jellyfin_cache_mb").step==256);
+        REQUIRE(change("jellyfin_max_bitrate",100) && n.update(UINT64_MAX) && data["jellyfin_max_bitrate"]=="96");
+        REQUIRE(command(8,"jellyfin_max_bitrate") && data["jellyfin_max_bitrate"]=="0");
+        a.jellyfin_status=nullptr;   // jf_status ends here
+        n.close();n.open(a);
+        std::cout<<"PASS native Jellyfin: Sources section, hidden login, status, Restore all keeps the login, Advanced steps.\n";
+    }
     n.tab(0);
     data["shuffle"]="external";REQUIRE(change("shuffle",0) && data["shuffle"]=="external");
     REQUIRE(row("shuffle").help.find("Concurrent edit")!=std::string::npos);

@@ -14,35 +14,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
 
-      - name: Reuse verified 1.8.0 tests for layout-only changes
-        id: scope
-        shell: pwsh
-        run: |
-          $base = '07c2ad2d16ad8fc6b939e6addbe7850c34888641'
-          $only = $false
-          if ($env:GITHUB_REF -eq 'refs/heads/migration/v1.8.0' -and (git rev-parse HEAD^1) -eq $base) {
-            $allowed = @('src/radio_hud.hpp','tests/playlist_hud_checks.inc','tests/playlist_hud_test.cpp','CMakeLists.txt','.github/workflows/build.yml')
-            $changed = @(git diff --name-only $base HEAD)
-            $only = $changed.Count -gt 0 -and @($changed | Where-Object { $_ -notin $allowed }).Count -eq 0
-          }
-          "playlist_only=$($only.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-      # Build with the newest VISE release (v0.8.0, ABI 1.8). The plugin still runs on older VISE:
+      # Build with the newest VISE release (v0.9.5, ABI 1.10). The plugin still runs on older VISE:
       # it checks for the ABI 1.1 table itself and uses newer host functions only when they are there.
-      - name: Get VISE SDK (v0.8.0)
+      - name: Get VISE SDK (v0.9.5)
         uses: actions/checkout@v4
         with:
           repository: letilav0/VISE
           # Pin the release commit, not the development branch.
-          ref: 0674cd579013902af0fc9668b1a75a1f4f7d2f48
+          ref: 5f08670876891d680828b344b8e0f765ee5199f9
           persist-credentials: false
           path: vise-sdk-src
 
       - name: Get VISE 0.4.0 (oldest supported host)
-        if: ${{ !startsWith(github.ref, 'refs/heads/migration/') }}
         uses: actions/checkout@v4
         with:
           repository: letilav0/VISE
@@ -58,7 +42,6 @@ jobs:
       # The pause handler is compiler-sensitive. Match VISE 0.4.0's VS 2022
       # toolset in a separate build directory, without changing the mod build.
       - name: VISE 0.4.0 pause menu compatibility
-        if: ${{ !startsWith(github.ref, 'refs/heads/migration/') }}
         shell: pwsh
         run: |
           cmake -S tests -B build/pause -A x64 -T v143 -DGTA6CR_VISE_SOURCE="$env:GITHUB_WORKSPACE/vise-040-src"
@@ -69,7 +52,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       # The pause menu callbacks against the newest VISE host (v0.8.0).
-      - name: VISE 0.8.0 pause menu API
+      - name: VISE pause menu API (newest SDK)
         shell: pwsh
         run: |
           cmake -S tests -B build/pause-api -A x64 -T v143 -DGTA6CR_VISE_SOURCE="$env:GITHUB_WORKSPACE/vise-sdk-src"
@@ -80,7 +63,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Native Settings widget tests
-        if: ${{ !startsWith(github.ref, 'refs/heads/migration/') }}
         run: cargo test --locked --release --target-dir build/rust-tests --manifest-path third_party/radio-native/Cargo.toml
 
       - name: Configure
@@ -92,24 +74,17 @@ jobs:
       - name: Build
         run: cmake --build build/mod --config Release --parallel 4
 
-      - name: MP4 decoding, Subsonic and radio menu tests
-        if: steps.scope.outputs.playlist_only != 'true'
+      - name: MP4 decoding, Subsonic, Jellyfin and radio menu tests
         run: |
           cmake -S tests -B build/tests -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ('${{ github.ref }}' -like 'refs/heads/migration/*') {
-            cmake --build build/tests --config Release --target gta6cr_menu_tests gta6cr_subsonic_tests --parallel 4
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            build/tests/Release/gta6cr_menu_tests.exe package/plugins/gta6-custom-radio/radio.ini
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            build/tests/Release/gta6cr_subsonic_tests.exe "$env:RUNNER_TEMP/subsonic-$([guid]::NewGuid())"
-            exit $LASTEXITCODE
-          }
           cmake --build build/tests --config Release
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/tests/Release/gta6cr_tests.exe tests/data
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           build/tests/Release/gta6cr_subsonic_tests.exe "$env:RUNNER_TEMP/subsonic-$([guid]::NewGuid())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/tests/Release/gta6cr_jellyfin_tests.exe "$env:RUNNER_TEMP/jellyfin-$([guid]::NewGuid())"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/tests/Release/gta6cr_menu_tests.exe package/plugins/gta6-custom-radio/radio.ini
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -119,10 +94,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Radio regression tests
-        if: steps.scope.outputs.playlist_only != 'true'
         shell: pwsh
         run: |
-          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_menu_integration gta6cr_playback_tests gta6cr_pcm_tests gta6cr_apu_tests gta6cr_playlist_hud_tests --parallel 4
+          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_vise_compat gta6cr_menu_integration gta6cr_playback_tests gta6cr_pcm_tests gta6cr_apu_tests gta6cr_dsp_tests gta6cr_playlist_hud_tests --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_vise_compat.exe package/plugins/gta6-custom-radio
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/mod/Release/gta6cr_menu_integration.exe "$env:RUNNER_TEMP/menu-$([guid]::NewGuid())"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -142,16 +118,9 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/mod/Release/gta6cr_pcm_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_dsp_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/mod/Release/gta6cr_playback_tests.exe "$env:RUNNER_TEMP/playback-$([guid]::NewGuid())"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Playlist layout regression
-        if: steps.scope.outputs.playlist_only == 'true'
-        shell: pwsh
-        run: |
-          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_playlist_hud_tests --parallel 4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build/mod/Release/gta6cr_playlist_hud_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Package
@@ -205,7 +174,6 @@ jobs:
           git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" test-build
 
   installer-test:
-    if: ${{ !startsWith(github.ref, 'refs/heads/migration/') }}
     needs: build
     runs-on: windows-latest
     steps:

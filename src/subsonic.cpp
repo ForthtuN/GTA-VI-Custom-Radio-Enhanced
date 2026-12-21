@@ -764,21 +764,7 @@ std::string fetch(const std::string& id, const std::wstring& file)
 
 std::string subsonic_token(const std::string& password, const std::string& salt) { return md5(password + salt); }
 
-std::string subsonic_audio_type(const std::string& h)
-{
-    const auto at = [&](size_t i, const char* s) { return h.compare(i, strlen(s), s) == 0; };
-    if (h.size() < 12) return {};
-    if (at(0, "fLaC")) return ".flac";
-    if (at(0, "ID3")) return ".mp3";
-    if (at(0, "RIFF") && at(8, "WAVE")) return ".wav";
-    if (at(0, "OggS")) return h.substr(0, 64).find("\x01vorbis") != std::string::npos ? ".ogg" : "";   // not Opus
-    if (at(4, "ftyp")) return ".m4a";
-    if (at(0, "\x30\x26\xB2\x75")) return ".wma";
-    const unsigned char a = (unsigned char)h[0], b = (unsigned char)h[1];
-    if (a == 0xFF && (b & 0xF6) == 0xF0) return ".aac";
-    if (a == 0xFF && (b & 0xE0) == 0xE0 && (b & 0x06)) return ".mp3";
-    return {};
-}
+std::string subsonic_audio_type(const std::string& h) { return server::audio_type(h); }
 
 SubsonicConfig subsonic_parse(const std::string& ini)
 {

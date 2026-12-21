@@ -79,7 +79,49 @@ static void apply_live_option(const fm::menu::Field& f) {
     if (f.key == "apple_music_boost")
         fm::spotcap_set_apple_boost_db(g_cfg.apple_music_boost);
 }
-static std::string save_options(const std::vector<fm::menu::SettingEdit>& edits) {
+// The Jellyfin settings are kept in jellyfin.ini, beside the rest of what the player wrote there
+// (playlists picked by name, comments). They take effect at the next start.
+static bool jellyfin_option(const fm::menu::Field& f) { return f.key=="jellyfin" || f.key.starts_with("jellyfin_"); }
+static std::wstring jellyfin_ini() { return g_dir + L"\\jellyfin.ini"; }
+static std::map<std::string,std::string> jellyfin_options() {
+    std::string text;
+    if (!fm::menu::read_file(jellyfin_ini(),text)) text=fm::kDefaultJellyfinIni;
+    return fm::jellyfin_menu_values(text);
+}
+struct JellyfinSave {
+    std::string text, next;
+    // Checks the edits against the file as it is now, and works out the file after them.
+    std::string prepare(const std::vector<fm::menu::SettingEdit>& edits) {
+        if (edits.empty()) return {};
+        write_text_if_missing(jellyfin_ini(), fm::kDefaultJellyfinIni);
+        if (!fm::menu::read_file(jellyfin_ini(),text)) return "Could not load jellyfin.ini.";
+        const auto current=fm::jellyfin_menu_values(text);
+        next=text;
+        for (const auto& edit:edits) {
+            const auto& f=*edit.field;
+            if (!fm::menu::valid(f,edit.after)) return "Invalid setting.";
+            const auto it=current.find(f.key);
+            if ((it==current.end()?f.def:it->second)!=edit.before) return outside_edit;
+            next=fm::jellyfin_menu_edit(next,f.key,edit.after);
+        }
+        return {};
+    }
+    std::string commit() {
+        std::string err;
+        if (next==text || fm::menu::replace_file(jellyfin_ini(),text,next,err)) return {};
+        return err;
+    }
+};
+static std::string save_radio_ini(const std::vector<fm::menu::SettingEdit>& edits);
+static std::string save_options(const std::vector<fm::menu::SettingEdit>& all) {
+    std::vector<fm::menu::SettingEdit> edits, jellyfin;
+    for (const auto& edit:all) (jellyfin_option(*edit.field) ? jellyfin : edits).push_back(edit);
+    JellyfinSave js;
+    if (auto failure=js.prepare(jellyfin); !failure.empty()) return failure;
+    if (auto failure=save_radio_ini(edits); !failure.empty()) return failure;
+    return js.commit();
+}
+static std::string save_radio_ini(const std::vector<fm::menu::SettingEdit>& edits) {
     if (edits.empty()) return {};
     const auto path = g_dir + L"\\radio.ini";
     std::string text, err;
@@ -279,6 +321,7 @@ void setup_radio_menu() {
         m = fm::menu::values(t);
         // Show the bindings in effect, not lines a preset overrides.
         fm::menu::apply_controls_preset(m);
+        for (auto& [key, value] : jellyfin_options()) m[key] = value;
         return true;
     };
     a.save = save_option;
@@ -296,6 +339,7 @@ void setup_radio_menu() {
         return xbox<0 ? pad_name(parse_pad(value)) : pad_name(parse_pad(value),xbox==1);
     };
     a.paste = clipboard_text;
+    a.jellyfin_status = [] { return jellyfin_scope.empty() ? std::string() : fm::jellyfin_status(); };
     a.local_files=[] {return menu_local_files(g_dir);};
     a.prepare_local_move=[](const std::string &path) {return prepare_local_move(g_dir,path);};
     a.folder = []() -> std::string {

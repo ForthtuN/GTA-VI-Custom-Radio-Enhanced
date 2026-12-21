@@ -17,12 +17,12 @@ Own-player settings apply only when the mod plays audio itself. When game audio 
 | --- | --- | --- | --- |
 | `volume` | Settings | `90` | Sets Custom Radio volume independently. With game audio, 90% Custom roughly matches built-in stations at 100%; track loudness can differ. |
 | `game_radio_volume` | Settings | `100` | Scales the built-in stations separately from Custom Radio. 100% leaves their level unchanged. The game's Media slider still applies, and the stock-volume adjustment needs its hook. |
-| `shuffle` | Settings | `1` | Shuffles local, YouTube, Plex and Subsonic tracks. When Spotify is selected, the mod also asks its player to change shuffle. |
-| `remember_position` | Settings | `0` | After a restart, Custom starts on the song you were on, where you left it (music folder, YouTube / SoundCloud links, Plex, Subsonic). Kept in `state.ini`. |
+| `shuffle` | Settings | `1` | Shuffles local, YouTube, Plex, Subsonic and Jellyfin tracks. When Spotify is selected, the mod also asks its player to change shuffle. |
+| `remember_position` | Settings | `0` | After a restart, Custom starts on the song you were on, where you left it (music folder, YouTube / SoundCloud links, Plex, Subsonic, Jellyfin). Kept in `state.ini`. |
 | `repeat_count` | Advanced → Playback | `1` | How many more times the song plays when you repeat it (hold `pad_wheel_hold_repeat`: R3 by default, X / Square with a controller preset; or press `key_repeat`, `[` with the keyboard preset). `0` repeats it until you repeat again or change the song. Works on local music, YouTube, Plex, and Spotify / Apple Music / TIDAL (the mod takes the app back to the start of the song just before it ends). |
 | `radio_clock` | Settings | `1` | Keeps track libraries moving while tuned away or out of range. It does not advance Spotify or live streams, or run while paused. |
 | `pause_when_unfocused` | Settings | `0` | Pauses Custom when you switch to another app. The radio settings window still counts as part of the game. |
-| `level_songs` | Settings | `1` | Evens out local, YouTube, Plex and Subsonic track loudness. Uses ReplayGain when present; otherwise the mod measures loudness in the background. Starts with the next track. |
+| `level_songs` | Settings | `1` | Evens out local, YouTube, Plex, Subsonic and Jellyfin track loudness. Uses ReplayGain when present; otherwise the mod measures loudness in the background. Starts with the next track. |
 | `mode` | INI only | `wheel` | Choose Custom on the wheel, by shortcut, or when Radio Off is selected. `wheel` adds a station to the wheel; `hotkey` requires assigning a toggle shortcut first; `radio_off` plays Custom when you select Radio Off. |
 | `game_sound` | INI only | `1` | Uses the game's speakers and effects instead of the mod's own player. Requires wheel mode, the shipped audio index, and a working hook. |
 | `music_boost` | Advanced | `6` | Adds gain to Custom music played through the game. The slider runs from -12 to +18 dB (40% = 0 dB, 60% = +6 dB). The engine limits loud peaks. Opening Settings does not rewrite an older out-of-range INI value. |
@@ -184,6 +184,8 @@ If the game is set to open the radio wheel with a single **press** of D-pad Left
 **Plex** is configured in `plex.txt` next to `radio.ini`. It stores the server, access token, playlists/library selection and cache limit. Edit it outside the game and restart to reconnect. The game menu does not display the access token.
 
 **Subsonic** servers (Navidrome, Gonic and others) are configured in `subsonic.ini` next to `radio.ini`. It stores the server, username, password, the choice of library, shuffle and playlist sources, a bitrate limit and the cache limit. Edit it outside the game and restart to reconnect. The game menu does not display the login. See [Subsonic](README.md#subsonic-navidrome-gonic-and-others) for each key.
+
+**Jellyfin** has a section of its own in the game menu: **Sources → Jellyfin** (on / off, server, username, password, library, shuffle and playlists) and **Advanced → Jellyfin** (API key, bitrate limit and cache size). These settings are kept in `jellyfin.ini` next to `radio.ini`, not in `radio.ini`, and you can edit that file instead; the menu changes only the line it saves and keeps your other lines. The menu shows the password and API key as stars, and the **Jellyfin** switch shows the connection's status. Changes take effect after a restart. **Restore all** on Sources leaves the server and login alone. See [Jellyfin](README.md#jellyfin) for each setting.
 
 | Key | Where | Default | What it does |
 | --- | --- | --- | --- |

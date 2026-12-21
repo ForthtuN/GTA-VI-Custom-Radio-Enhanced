@@ -32,6 +32,7 @@ static std::string get(const fs::path &p) {
 #include "menu_cache_live_checks.inc"
 #include "menu_level_live_checks.inc"
 #include "menu_spotify_live_checks.inc"
+#include "menu_jellyfin_live_checks.inc"
 #include "menu_focus_live_checks.inc"
 #include "menu_pause_checks.inc"
 #include "menu_native_checks.inc"
@@ -712,6 +713,7 @@ int wmain(int argc, wchar_t **argv) {
         save_option(*fm::menu::field("level_songs"),"1","0").empty() && !fm::level_track_config().on;
     fm::level_stop(); REQUIRE(level_saved);
     REQUIRE(check_spotify_live(root)==0);
+    REQUIRE(check_jellyfin_live(root)==0);
     // The off logo: "<logo>-off.png" beside the logo, only while it is there.
     REQUIRE(fm::logo_off_file((root / L"logo.png").wstring()).empty());
     put(root / L"logo-off.png", "png");

@@ -65,6 +65,55 @@ static int audio_range_and_text_edits() {
     std::cout<<"Effective boost ranges, legacy INI preservation and text normalization passed.\n";
     return 0;
 }
+// Sources > Jellyfin: the login is typed in, never shown, and kept as typed; the status says what to do.
+static int jellyfin_flow() {
+    Menu m;
+    std::map<std::string,std::string> disk;
+    std::string status;
+    m.act.load=[&](auto &dst){dst=disk;return true;};
+    m.act.save=[&](auto &f,auto &before,auto &after)->std::string{
+        if((disk.count(f.key)?disk[f.key]:f.def)!=before) return "Conflict";
+        disk[f.key]=after;return {};
+    };
+    m.act.jellyfin_status=[&]{return status;};
+    auto viewed=[&]{auto v=m.view();return v.values.at(v.selected-v.first);};
+    T(browse_settings(m,"Music sources"));
+    T(focus_row(m,"Jellyfin") && viewed()=="On");
+    T(m.view().note.find("Status: Fill in Server and Username, then restart the game.")!=std::string::npos);
+    T(focus_row(m,"Jellyfin server") && viewed()=="(empty)");
+    m.choose();m.type(" 192.168.1.20:8096 ");m.choose();
+    T(!m.editing() && disk["jellyfin_server"]=="192.168.1.20:8096" && m.message=="Saved. Takes effect after restart.");
+    T(focus_row(m,"Jellyfin username"));m.choose();m.type("dj");m.choose();
+    T(focus_row(m,"Jellyfin password"));m.choose();m.type(" a ;b");
+    T(m.view().value=="*****");
+    m.choose();
+    T(!m.editing() && disk["jellyfin_password"]==" a ;b" && viewed()=="********");
+    T(m.view().value=="Saved: ********");
+    T(focus_row(m,"Jellyfin") && m.view().note.find("Status: Restart the game to connect.")!=std::string::npos);
+    status="Connected (Jellyfin 10.11.5): 3 sources on Custom. Switch to them on the radio wheel.";
+    T(m.view().note.find("Status: "+status)!=std::string::npos);
+    status.clear();
+    m.choose();
+    T(disk["jellyfin"]=="0" && !focus_row(m,"Jellyfin server") && !focus_row(m,"Jellyfin playlists"));
+    T(focus_row(m,"Jellyfin") && m.view().note.find("Status: Off.")!=std::string::npos);
+    m.choose();
+    T(disk["jellyfin"]=="1" && focus_row(m,"Jellyfin playlists"));
+    m.choose();
+    T(disk["jellyfin_playlists"]=="0");
+    T(browse_settings(m,"Music sources",true));
+    T(focus_row(m,"Jellyfin API key") && viewed()=="(empty)");
+    T(focus_row(m,"Jellyfin max bitrate") && viewed()=="No limit" && m.adjusting_slider());
+    m.change(1);m.flush_slider();
+    T(disk["jellyfin_max_bitrate"]=="32" && viewed()=="32 kbit/s");
+    T(focus_row(m,"Jellyfin cache size") && viewed()=="2048 MiB");
+    m.change(-1);m.flush_slider();
+    T(disk["jellyfin_cache_mb"]=="1792");
+    const Field &bitrate=*field("jellyfin_max_bitrate"), &password=*field("jellyfin_password");
+    T(valid(bitrate,"0") && valid(bitrate,"32") && valid(bitrate,"320") && !valid(bitrate,"31") && !valid(bitrate,"321"));
+    T(valid(password,"x ;y") && !valid(*field("station_name"),"x ;y") && !valid(password,"two\nlines"));
+    std::cout<<"Jellyfin: Sources section, hidden login, untrimmed password, status and steps passed.\n";
+    return 0;
+}
 static int audited_layout_flow() {
     Menu m;
     std::map<std::string,std::string> disk;
@@ -120,6 +169,7 @@ int main(int argc, char **argv) {
         std::cout<<"Helper-time thumb interpolation: three visual frames from one model snapshot.\n";
     }
     T(save_help_flow() == 0);
+    T(jellyfin_flow() == 0);
     T(direct_settings_flow() == 0);
     T(inline_slider_flow() == 0);
     {
@@ -163,14 +213,16 @@ int main(int argc, char **argv) {
         T(!f.description.empty() && f.description.size() <= 74);
     }
     // In the menu the controls preset and Soloist startup wait for a restart (the menu says so when it saves).
-    for(const auto &f:fields()) if(f.tier!=Tier::ini) { T(!f.restart || f.key == "controls_preset" || f.key == "soloist_prepare_early"); }
+    // Jellyfin connects when the game starts.
+    for(const auto &f:fields()) if(f.tier!=Tier::ini) { T(!f.restart || f.key == "controls_preset" || f.key == "soloist_prepare_early" ||
+                                                          f.key.starts_with("jellyfin")); }
     T(field("radio_clock")->label=="Radio Clock" && field("radio_clock")->def=="1");
     T(field("playlist_mode")->label=="Playlist Mode" && field("playlist_mode")->def=="0");
     T(field("playlist_mode")->tier==Tier::regular && !field("playlist_mode")->restart);
     T(values(cfg).at("playlist_mode")=="0");
     T(field("pause_when_unfocused")->label=="Pause when unfocused" && field("pause_when_unfocused")->def=="0");
     T(values(cfg).at("radio_clock")=="1" && values(cfg).at("pause_when_unfocused")=="0");
-    T(keys.size() == 117 && !keys.count("pad_scrub_hold"));
+    T(keys.size() == 126 && !keys.count("pad_scrub_hold"));
     T(keys.count("key_add_youtube") == 0 && keys.count("pad_add_youtube") == 0);
     T(field("now_playing") && field("now_playing")->def == "1" && valid(*field("now_playing"), "2"));
     T(field("now_playing_x")->tier == Tier::ini && field("now_playing_y")->tier == Tier::ini);
@@ -193,9 +245,12 @@ int main(int argc, char **argv) {
     const auto packaged = values(cfg);
     for (auto &kv : packaged)
         T(keys.count(kv.first));
-    // The remaining catalog keys are unshipped compatibility settings.
+    // The remaining catalog keys are unshipped compatibility settings, and the Jellyfin ones, kept in jellyfin.ini.
     for (const auto &key : keys)
-        T(packaged.count(key) || key == "media_slider" || key == "speaker_bar_x" || key == "speaker_bar_y");
+        T(packaged.count(key) || key == "media_slider" || key == "speaker_bar_x" || key == "speaker_bar_y" ||
+          key.starts_with("jellyfin"));
+    for (auto &kv : packaged)
+        T(!kv.first.starts_with("jellyfin"));
     T(!field("key_menu") && !field("pad_menu"));
     {
         // Tap / hold on one wheel button (src/wheel_hold.hpp).

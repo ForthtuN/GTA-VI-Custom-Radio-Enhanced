@@ -31,7 +31,7 @@ exit /b %GTA6CR_EXIT%
 # GTA6 Custom Radio installer.
 #  - Optionally installs or updates VISE (letilav0/VISE): downloads the latest VISE Runner Bundle and runs VISE's own
 #    installer (Install-VISE.cmd /install), so VISE's files go exactly where VISE puts them.
-#  - Installs or updates GTA6 Custom Radio (kunaiss/GTA-6-Custom-Radio-Station) from the accompanying ZIP or, for the standalone installer, its latest release.
+#  - Installs or updates GTA6 Custom Radio (Sleepsong/GTA-6-Custom-Radio-Station) from the accompanying ZIP or, for the standalone installer, its latest release.
 #    Your settings (radio.ini), YouTube links, music, logo and cache are never overwritten.
 # Usage: double-click for the menu, drag your runner folder onto this file, or
 #        Install-GTA6-Custom-Radio.cmd /install "<runner folder>" [/skipvise | /kerosene]  |  /uninstall "<runner folder>"  |  /help
@@ -42,9 +42,9 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch { }
 
-$MOD_REPO      = 'kunaiss/GTA-6-Custom-Radio-Station'
+$MOD_REPO      = 'Sleepsong/GTA-6-Custom-Radio-Station'
 $MOD_ASSET     = 'GTA6-Custom-Radio.zip'
-$MOD_PAGE      = 'https://github.com/kunaiss/GTA-6-Custom-Radio-Station'
+$MOD_PAGE      = 'https://github.com/Sleepsong/GTA-6-Custom-Radio-Station'
 $MOD_ISSUES    = 'https://github.com/kunaiss/GTA-6-Custom-Radio-Station/issues'
 $VISE_REPO     = 'letilav0/VISE'
 $VISE_ASSET_RE = '^VISE-Runner-Bundle-.*-windows-x64\.zip$'
@@ -336,9 +336,9 @@ function Select-ViseMode($state, [switch]$SkipVise) {
     if (!$state.Complete) {
         Write-Warn 'No complete VISE install detected. Without a compatible loader the radio will not load.'
     } elseif (!$state.Version) {
-        Write-Warn 'VISE version unknown. It may not work with this build. Tested with VISE 0.4.0, 0.5.0, 0.5.2, 0.6.2, 0.7.1 and 0.8.0.'
-    } elseif ($state.Version -notin '0.4.0','0.5.0','0.5.2','0.6.2','0.7.1','0.8.0') {
-        Write-Warn "VISE $($state.Version) may not work with this build. Tested with VISE 0.4.0, 0.5.0, 0.5.2, 0.6.2, 0.7.1 and 0.8.0."
+        Write-Warn 'VISE version unknown. It may not work with this build. Tested with VISE 0.4.0, 0.5.0, 0.5.2, 0.6.2, 0.7.1, 0.8.0, 0.9.0 and 0.9.1.'
+    } elseif ($state.Version -notin '0.4.0','0.5.0','0.5.2','0.6.2','0.7.1','0.8.0','0.9.0','0.9.1') {
+        Write-Warn "VISE $($state.Version) may not work with this build. Tested with VISE 0.4.0, 0.5.0, 0.5.2, 0.6.2, 0.7.1, 0.8.0, 0.9.0 and 0.9.1."
     } else {
         Write-Info "Detected VISE $($state.Version)."
     }
