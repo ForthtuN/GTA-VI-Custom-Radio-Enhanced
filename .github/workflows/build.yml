@@ -89,8 +89,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/tests/Release/gta6cr_switch_raster.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build/tests/Release/gta6cr_playlist_hud.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/tests/Release/gta6cr_station_controls.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python tools/check_log.py --self-test
@@ -101,7 +99,9 @@ jobs:
       - name: Radio regression tests
         shell: pwsh
         run: |
-          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_vise_compat gta6cr_menu_integration gta6cr_playback_tests --parallel 4
+          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_vise_compat gta6cr_menu_integration gta6cr_playback_tests gta6cr_playlist_hud --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_playlist_hud.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/mod/Release/gta6cr_vise_compat.exe package/plugins/gta6-custom-radio
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

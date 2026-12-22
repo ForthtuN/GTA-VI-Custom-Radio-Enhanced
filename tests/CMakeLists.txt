@@ -68,8 +68,3 @@ foreach(check IN LISTS radio_checks)
     endif()
     add_test(NAME ${check} COMMAND gta6cr_${check})
 endforeach()
-
-add_executable(gta6cr_playlist_hud playlist_hud_test.cpp)
-target_compile_features(gta6cr_playlist_hud PRIVATE cxx_std_20)
-target_compile_options(gta6cr_playlist_hud PRIVATE /utf-8)
-target_compile_definitions(gta6cr_playlist_hud PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
