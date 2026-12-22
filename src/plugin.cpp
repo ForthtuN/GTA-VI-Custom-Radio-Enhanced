@@ -31,6 +31,7 @@
 #include "song_hook.hpp"
 #include "station_controls.hpp"
 #include "overlay.hpp"
+#include "playlist_input.hpp"
 #include "menu_settings.hpp"
 #include "menu_pause_row.hpp"
 #include <shellapi.h>
@@ -147,6 +148,7 @@ struct Config {
     bool logo_hook = false;           // without VISE pictures: put the logo in through DirectStorage (#119, #101)
     int repeat_count = 1;                             // repeat (issue #57): times the song plays again; 0 = until you stop it
     bool playlist_mode = false;
+    bool radio_clock = true;
     int  volume = 90;
     int  start_station = 0;
     bool pause_unfocused = false;
@@ -374,6 +376,7 @@ const char kDefaultIni[] =
     "repeat_count=1\n"
     "; Radio clock: 1 = Custom keeps \"playing\" while you're away (another station, radio off, out of\n"
     "; range); when you come back you hear where it got to, like the game's stations. 0 = it waits.\n"
+    "radio_clock=1\n"
     "playlist_mode=0\n"
     "volume=90\n"
     "pause_when_unfocused=0\n"
@@ -804,7 +807,8 @@ Config parse_config(const std::string& text)
         else if (k == "REMEMBER_POSITION") c.remember_position = atoi(v.c_str()) != 0;
         else if (k == "LOGO_HOOK") c.logo_hook = atoi(v.c_str()) != 0;
         else if (k == "REPEAT_COUNT") c.repeat_count = std::clamp(atoi(v.c_str()), 0, 99);
-        else if (k == "PLAYLIST_MODE") c.playlist_mode = atoi(v.c_str()) != 0; c.radio_clock = atoi(v.c_str()) != 0;
+        else if (k == "PLAYLIST_MODE") c.playlist_mode = atoi(v.c_str()) != 0;
+        else if (k == "RADIO_CLOCK") c.radio_clock = atoi(v.c_str()) != 0;
         else if (k == "VOLUME") c.volume = atoi(v.c_str());
         else if (k == "START_STATION") c.start_station = atoi(v.c_str());
         else if (k == "PAUSE_WHEN_UNFOCUSED") c.pause_unfocused = atoi(v.c_str()) != 0;
@@ -3634,7 +3638,6 @@ static std::string station_set(const StationRef& r, const std::string& key, cons
 static std::string menu_station_set(int ix, const std::string& key, const std::string& value) { return station_set(station_ref(ix), key, value); }
 #include "soloist_native.inc"
 #include "menu_integration.inc"
-#include "playlist_input.hpp"
 
 static fm::PlaylistFocus playlist_focus;
 
