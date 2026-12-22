@@ -150,6 +150,13 @@ struct OverlayState {
     int game_w = 0, game_h = 0;   // the game's output size (VISE's overlay draws in it); 0 = use the window
     std::string controls_title;
     std::vector<ControlHint> controls;
+    std::shared_ptr<const PlaylistSnapshot> playlist;
+    size_t playlist_selected=0;
+    bool playlist_open=false;
+    bool playlist_focused=false;
+    bool playlist_loading=false;
+    float playlist_hold_progress=0.f;
+    bool playlist_keyboard=false; // exactly one prompt family per playlist
     // Lyrics: the current line, one line, bottom-centre by default (fractions of the window).
     bool   lyric_show = false;
     std::string lyric_text;

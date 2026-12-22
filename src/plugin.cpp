@@ -146,7 +146,7 @@ struct Config {
     bool remember_position = false;   // start on the song and place you left (#94)
     bool logo_hook = false;           // without VISE pictures: put the logo in through DirectStorage (#119, #101)
     int repeat_count = 1;                             // repeat (issue #57): times the song plays again; 0 = until you stop it
-    bool radio_clock = true;
+    bool playlist_mode = false;
     int  volume = 90;
     int  start_station = 0;
     bool pause_unfocused = false;
@@ -374,7 +374,7 @@ const char kDefaultIni[] =
     "repeat_count=1\n"
     "; Radio clock: 1 = Custom keeps \"playing\" while you're away (another station, radio off, out of\n"
     "; range); when you come back you hear where it got to, like the game's stations. 0 = it waits.\n"
-    "radio_clock=1\n"
+    "playlist_mode=0\n"
     "volume=90\n"
     "pause_when_unfocused=0\n"
     "; wheel mode: 1 = show the song title and artist on the radio wheel's own song lines\n"
@@ -804,7 +804,7 @@ Config parse_config(const std::string& text)
         else if (k == "REMEMBER_POSITION") c.remember_position = atoi(v.c_str()) != 0;
         else if (k == "LOGO_HOOK") c.logo_hook = atoi(v.c_str()) != 0;
         else if (k == "REPEAT_COUNT") c.repeat_count = std::clamp(atoi(v.c_str()), 0, 99);
-        else if (k == "RADIO_CLOCK") c.radio_clock = atoi(v.c_str()) != 0;
+        else if (k == "PLAYLIST_MODE") c.playlist_mode = atoi(v.c_str()) != 0; c.radio_clock = atoi(v.c_str()) != 0;
         else if (k == "VOLUME") c.volume = atoi(v.c_str());
         else if (k == "START_STATION") c.start_station = atoi(v.c_str());
         else if (k == "PAUSE_WHEN_UNFOCUSED") c.pause_unfocused = atoi(v.c_str()) != 0;
@@ -3634,6 +3634,38 @@ static std::string station_set(const StationRef& r, const std::string& key, cons
 static std::string menu_station_set(int ix, const std::string& key, const std::string& value) { return station_set(station_ref(ix), key, value); }
 #include "soloist_native.inc"
 #include "menu_integration.inc"
+#include "playlist_input.hpp"
+
+static fm::PlaylistFocus playlist_focus;
+
+// Mask the game's UI actions for the current frame while using the raw
+// controller/keyboard samples for the playlist. Never mask the wheel opener,
+// disable the player, or request a runner-wide input hold.
+template<class Disable>
+static void mask_playlist_actions(bool full, Disable disable) {
+    using vise::game::joaat32;
+#define PL_ACTION(x) joaat32("INPUT_" #x)
+    static constexpr uint32_t down_actions[] = {
+        PL_ACTION(FRONTEND_NAV_DOWN), PL_ACTION(GAME_MENU_DOWN),
+        PL_ACTION(HUD_QUICK_SELECT_AUDIO_TRACK_REVERSE),
+    };
+    static constexpr uint32_t focus_actions[] = {
+        PL_ACTION(FRONTEND_NAV_UP), PL_ACTION(GAME_MENU_UP),
+        PL_ACTION(FRONTEND_ACCEPT), PL_ACTION(FRONTEND_CANCEL), PL_ACTION(FRONTEND_SELECT),
+        PL_ACTION(GAME_MENU_ACCEPT), PL_ACTION(GAME_MENU_CANCEL),
+        PL_ACTION(HUD_QUICK_SELECT_QUICK_USE_RDOWN), PL_ACTION(HUD_QUICK_SELECT_QUICK_USE_RRIGHT),
+        PL_ACTION(HUD_QUICK_SELECT_QUICK_USE_PRIMARY), PL_ACTION(HUD_QUICK_SELECT_QUICK_USE_SECONDARY),
+        PL_ACTION(HUD_QUICK_SELECT_AUDIO_TRACK_SKIP), PL_ACTION(HUD_QUICK_SELECT_AUDIO_VOLUME_CYCLE),
+        PL_ACTION(HUD_QUICK_SELECT_AUDIO_SELECTION_NEXT), PL_ACTION(HUD_QUICK_SELECT_AUDIO_SELECTION_PREV),
+        PL_ACTION(HUD_QUICK_SELECT_NEXT_ITEM), PL_ACTION(HUD_QUICK_SELECT_PREV_ITEM),
+        PL_ACTION(FRONTEND_LB), PL_ACTION(FRONTEND_RB),
+        PL_ACTION(GAME_MENU_TAB_LEFT), PL_ACTION(GAME_MENU_TAB_RIGHT),
+        PL_ACTION(FRONTEND_PAUSE),
+    };
+#undef PL_ACTION
+    for(auto action:down_actions)disable(action);
+    if(full)for(auto action:focus_actions)disable(action);
+}
 
 // The Custom Radio Settings page is served on the script tick. VISE 0.6 runs script ticks only while the
 // game's gameplay scripts run, so none come while the pause menu is open: changes queued up unseen and
@@ -3948,16 +3980,59 @@ void VISE_CALL on_tick(void*, double dt)
     const bool native = service_pause_menu(g_game_paused, focused);
     // Still sample edges while paused so closing Settings cannot replay them.
     static PlaybackGate playback_gate;
-    const bool input=playback_gate.sample(playback_input_allowed(focused,g_game_paused,native),g_pad_now);
-    const bool k_toggle = (g_keys.pressed(g_cfg.key_toggle, focused) || pad_combo(g_cfg.pad_toggle)) && input;
-    const bool k_next = (g_keys.pressed(g_cfg.key_next, focused) || pad_combo(g_cfg.pad_next)) && input;
-    const bool k_prev = (g_keys.pressed(g_cfg.key_prev, focused) || pad_combo(g_cfg.pad_prev)) && input;
-    const bool k_pause = (g_keys.pressed(g_cfg.key_pause, focused) || pad_pause_pressed(GetTickCount64())) && input;
-    const bool k_ntrack = (g_keys.pressed(g_cfg.key_next_track, focused) || pad_combo(g_cfg.pad_next_track)) && input;
-    const bool k_ptrack = (g_keys.pressed(g_cfg.key_prev_track, focused) || pad_combo(g_cfg.pad_prev_track)) && input;
-    const bool k_up = (g_keys.pressed(g_cfg.key_vol_up, focused) || pad_combo(g_cfg.pad_vol_up)) && input;
-    const bool k_down = (g_keys.pressed(g_cfg.key_vol_down, focused) || pad_combo(g_cfg.pad_vol_down)) && input;
-    const bool k_shuffle = (g_keys.pressed(g_cfg.key_shuffle, focused) || pad_combo(g_cfg.pad_shuffle)) && input;
+    const bool safe_input=playback_input_allowed(focused,g_game_paused,native);
+    const bool input=playback_gate.sample(safe_input,g_pad_now);
+    unsigned playlist_keys=0;
+    static fm::PlaylistPromptInput playlist_prompts;
+    using PF=fm::PlaylistFocus;
+    if(g_cfg.playlist_mode || playlist_focus.active || playlist_focus.capturing() || playlist_focus.rearm) {
+        unsigned keys=0,pad=0;
+        auto sample=[&](int vk,WORD button,unsigned bit) {
+            if(GetAsyncKeyState(vk)&0x8000)keys|=bit;
+            if(g_pad_now&button)pad|=bit;
+        };
+        sample(VK_UP,XINPUT_GAMEPAD_DPAD_UP,PF::up);
+        sample(VK_DOWN,XINPUT_GAMEPAD_DPAD_DOWN,PF::down);
+        sample(VK_RETURN,XINPUT_GAMEPAD_A,PF::accept);
+        sample(VK_ESCAPE,XINPUT_GAMEPAD_B,PF::cancel);
+        playlist_keys=keys|pad;
+        if(safe_input)playlist_prompts.update(keys,pad,g_pad_sony || g_pad_xinput);
+        const WORD plain=XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_UP|
+            XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B;
+        if((g_pad_now & ~plain) || (GetAsyncKeyState(VK_CONTROL)&0x8000) ||
+            (GetAsyncKeyState(VK_SHIFT)&0x8000) || (GetAsyncKeyState(VK_MENU)&0x8000))
+            playlist_keys|=PF::modifier;
+    }
+    static bool had_pad=false, rearm_pad=false;
+    const bool has_pad=g_pad_sony || g_pad_xinput;
+    const bool lost_pad=had_pad && !has_pad;
+    had_pad=has_pad;
+    if(lost_pad && (playlist_focus.capturing() || playlist_focus.holding))rearm_pad=true;
+    if(!safe_input)playlist_focus.input_lost();
+    else {
+        playlist_focus.input_resumed(playlist_keys);
+        if(rearm_pad && has_pad) {
+            playlist_focus.guard_buttons(playlist_keys);
+            rearm_pad=false;
+        }
+    }
+    const auto disable_playlist_action=[&](uint32_t action) {
+        inv.call<void>(N::PAD::DISABLE_CONTROL_ACTION,0,action,true);
+    };
+    const bool early_full=safe_input && playlist_focus.capturing();
+    const bool early_down=input && (playlist_focus.holding || (playlist_focus.active && !(playlist_keys&PF::modifier)));
+    if(early_full || early_down) mask_playlist_actions(early_full,disable_playlist_action);
+    const bool shortcuts=input && !early_full && !playlist_focus.holding &&
+        !(playlist_focus.active && PF::reserves_down(playlist_keys));
+    const bool k_toggle = (g_keys.pressed(g_cfg.key_toggle, focused) || pad_combo(g_cfg.pad_toggle)) && shortcuts;
+    const bool k_next = (g_keys.pressed(g_cfg.key_next, focused) || pad_combo(g_cfg.pad_next)) && shortcuts;
+    const bool k_prev = (g_keys.pressed(g_cfg.key_prev, focused) || pad_combo(g_cfg.pad_prev)) && shortcuts;
+    const bool k_pause = (g_keys.pressed(g_cfg.key_pause, focused) || pad_pause_pressed(GetTickCount64())) && shortcuts;
+    const bool k_ntrack = (g_keys.pressed(g_cfg.key_next_track, focused) || pad_combo(g_cfg.pad_next_track)) && shortcuts;
+    const bool k_ptrack = (g_keys.pressed(g_cfg.key_prev_track, focused) || pad_combo(g_cfg.pad_prev_track)) && shortcuts;
+    const bool k_up = (g_keys.pressed(g_cfg.key_vol_up, focused) || pad_combo(g_cfg.pad_vol_up)) && shortcuts;
+    const bool k_down = (g_keys.pressed(g_cfg.key_vol_down, focused) || pad_combo(g_cfg.pad_vol_down)) && shortcuts;
+    const bool k_shuffle = (g_keys.pressed(g_cfg.key_shuffle, focused) || pad_combo(g_cfg.pad_shuffle)) && shortcuts;
     // The anytime repeat on the wheel's hold-to-repeat button (say both on Square) must not also
     // fire on the open wheel: the press toggled it on and the hold toggled it off again, so repeat
     // never stuck on the wheel. That case is handled with the wheel holds below.
@@ -4448,6 +4523,39 @@ void VISE_CALL on_tick(void*, double dt)
     }
     const bool wheel_open=menu_open && in_vehicle;
     const bool speaker_input=menu_open && !in_vehicle;
+    static std::shared_ptr<const fm::PlaylistSnapshot> retained_playlist;
+    const bool playlist_allowed = g_cfg.playlist_mode && allowed && in_vehicle && !lost_pad &&
+        g_custom_live && !x_here() && session.visible && !session.fade.exiting && opener_held &&
+        hud == fm::WheelHud::shown;
+    const int playlist_station=g_engine.station_index();
+    auto fresh_playlist=playlist_allowed ? g_engine.playlist_snapshot() : nullptr;
+    if(fresh_playlist && (fresh_playlist->station!=playlist_station || fresh_playlist->entries.empty()))
+        fresh_playlist.reset();
+    if(!playlist_allowed || (retained_playlist && retained_playlist->station!=playlist_station))
+        retained_playlist.reset();
+    if(fresh_playlist)retained_playlist=fresh_playlist;
+    else if(!playlist_focus.focused)retained_playlist.reset();
+    const auto playlist=retained_playlist;
+    const bool playlist_view=playlist_allowed && bool(playlist);
+    const bool was_playlist_focused=playlist_focus.focused;
+    const bool choose_playlist=playlist_focus.update(playlist_view,playlist_station,
+        fresh_playlist.get(),playlist_keys,now);
+    const bool playlist_owns_frame=playlist_focus.suppress ||
+        (playlist_view && PF::reserves_down(playlist_keys));
+    if(input && !early_full) {
+        if(playlist_focus.capturing() || (playlist_focus.suppress && was_playlist_focused))
+            mask_playlist_actions(true,disable_playlist_action);
+        else if(playlist_view && !early_down && !(playlist_keys&PF::modifier))
+            mask_playlist_actions(false,disable_playlist_action);
+    }
+    if(was_playlist_focused!=playlist_focus.focused)
+        logf("custom-radio: playlist focus %s",playlist_focus.focused?"on":"off");
+    bool playlist_loading=playlist_view && !fresh_playlist;
+    if (choose_playlist && g_engine.select_playlist_track(fresh_playlist->revision, playlist_focus.nav.selected)) {
+        playlist_loading=true;
+        resume_after_pause("selected playlist track");
+        logf("custom-radio: playlist selected track %zu", playlist_focus.nav.selected + 1);
+    }
     WheelHolds::Fired held_on_wheel;
     {
         const bool wheel=wheel_open && our_live();
@@ -4458,8 +4566,8 @@ void VISE_CALL on_tick(void*, double dt)
         // gap. Use the shown HUD there, as seeking does; in a car too, where a low frame rate
         // spaces the queries out past the 120 ms check and taps were sometimes lost.
         const bool wheel_buttons=wheel_input_open(sample!=0,sample,now);
-        held_on_wheel=wheel_holds.poll(input && wheel_buttons,g_pad_now,now);
-        const int step=track_step((k_ntrack && selected_for_skip) || held_on_wheel.next_song,
+        held_on_wheel=wheel_holds.poll(input && wheel_buttons && !playlist_owns_frame,g_pad_now,now);
+        const int step=playlist_focus.tap_previous ? -1 : playlist_owns_frame ? 0 : track_step((k_ntrack && selected_for_skip) || held_on_wheel.next_song,
                                   (k_ptrack && selected_for_skip) || held_on_wheel.prev_song,
                                   wheel_buttons,now,now);
         if(held_on_wheel.pause) {
@@ -4471,7 +4579,7 @@ void VISE_CALL on_tick(void*, double dt)
         // closed; on the open wheel the hold does it, once.
         else if(pad_repeat_on_hold && input && !wheel_buttons && pad_combo(g_cfg.pad_repeat))toggle_repeat("shortcut");
         const auto held_key=[&](int key){return focused && key && (GetAsyncKeyState(key)&0x8000);};
-        const int seek=wheel_seek.poll(allowed && sample && (g_active || x_here()) && !g_user_paused && !step,sample,now,g_lt,g_rt,
+        const int seek=wheel_seek.poll(allowed && sample && (g_active || x_here()) && !g_user_paused && !step && !playlist_owns_frame,sample,now,g_lt,g_rt,
                                        held_key(g_cfg.key_scrub_fwd),held_key(g_cfg.key_scrub_back),g_cfg.scrub_step);
         if(step) {
             if(step>0)cur_engine().next_track(); else cur_engine().prev_track();
@@ -4737,14 +4845,14 @@ void VISE_CALL on_tick(void*, double dt)
         // Ignore extra bumpers to avoid matching a longer shortcut.
         const WORD shoulders = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER;
         auto held = [&](WORD c) {
-            return c && !(playback_gate.blocked & c) && (g_pad_now & c) == c && (g_pad_now & shoulders & ~c) == 0;
+            return !playlist_owns_frame && c && !(playback_gate.blocked & c) && (g_pad_now & c) == c && (g_pad_now & shoulders & ~c) == 0;
         };
         const bool wheel_controls = g_cfg.wheel_volume && menu_open;
         const bool up = wheel_controls && held(g_cfg.pad_wheel_vol_up);
         const bool down = wheel_controls && held(g_cfg.pad_wheel_vol_down);
         if (!menu_open && !session.visible) g_vol_ms = 0;   // the volume bar goes with the wheel
         // Next source on Custom: ignore extra bumpers here too.
-        const bool wheel_next_source = pad_combo(g_cfg.pad_wheel_source) &&
+        const bool wheel_next_source = !playlist_owns_frame && pad_combo(g_cfg.pad_wheel_source) &&
             (g_pad_now & shoulders & ~g_cfg.pad_wheel_source) == 0 && !hold_shared(g_cfg.pad_wheel_source);
         // Held next / previous source arrive from WheelHolds, already limited to the open Custom wheel.
         // Held next / previous source already passed the open-wheel check (WheelHolds); a gap in the
@@ -4786,7 +4894,7 @@ void VISE_CALL on_tick(void*, double dt)
                  std::to_string(g_vol_shown) + "%");
     }
     if (g_song_state == 0 && g_cfg.wheel_mode &&
-        (g_cfg.lyrics || g_cfg.song_bar || g_cfg.wheel_volume || g_cfg.show_controls || g_cfg.now_playing)) {
+        (g_cfg.lyrics || g_cfg.song_bar || g_cfg.wheel_volume || g_cfg.show_controls || g_cfg.now_playing || g_cfg.playlist_mode)) {
         fm::overlay_start(&logf);
         g_song_state = 1;
     }
@@ -4802,6 +4910,15 @@ void VISE_CALL on_tick(void*, double dt)
             logf("bar: %s", show ? "shown" : "hidden");
         }
         fm::OverlayState o;
+        o.playlist_open = playlist_view && playlist->station == g_engine.station_index();
+        if (o.playlist_open) {
+            o.playlist = playlist;
+            o.playlist_selected = playlist_focus.nav.selected;
+            o.playlist_focused = playlist_focus.focused;
+            o.playlist_loading = playlist_loading;
+            o.playlist_hold_progress = playlist_focus.hold_progress(now);
+            o.playlist_keyboard = playlist_prompts.keyboard;
+        }
         if(session.visible)o.wheel_fade=session.fade;
         o.show = show;
         // The trigger prompts beside the seek bar are controller prompts: not for keyboard players.
@@ -4825,9 +4942,9 @@ void VISE_CALL on_tick(void*, double dt)
         o.game_w = g_game_w;
         o.game_h = g_game_h;
         o.wheel_open = g_cfg.show_controls && input && (wheel_visible || speaker);
-        if (o.wheel_open) {
+        if (o.wheel_open || o.playlist_open) {
             o.controls = controls_list(our_live(),speaker,cur_engine().visible_count());
-            o.controls_title = (our_live() || speaker) ? "CUSTOM RADIO CONTROLS" : "RADIO CONTROLS";
+            o.controls_title = (our_live() || speaker) ? "FortuN Enhanced" : "RADIO CONTROLS";
         }
         o.source_ms = std::max(g_source_ms, g_note_ms);
         o.wheel_source=o.source_ms && o.source_ms==menu_source_ms;
@@ -4883,7 +5000,7 @@ void VISE_CALL on_tick(void*, double dt)
             (frame<=o.np_ms || frame-o.np_ms<(o.np_hold_s+.5f)*1000.f);
         static fm::hud::CornerTracker corners;
         const auto context=corners.update(frame,in_vehicle,same_car,menu_open || session.visible,card?o.np_ms:0);
-        if(o.wheel_open || card)o.corners=visible_corners(frame,context);
+        if(o.wheel_open || o.playlist_open || card)o.corners=visible_corners(frame,context);
         const uint32_t c = g_cfg.bar_color;
         o.fill[0] = (uint8_t)(c >> 24); o.fill[1] = (uint8_t)(c >> 16);
         o.fill[2] = (uint8_t)(c >> 8);  o.fill[3] = (uint8_t)c;
@@ -5721,7 +5838,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         fm::custom_logo_set_station_logos(std::move(logos));
     }
     if (g_cfg.wheel_mode) collect_absent_stations(dir);   // (also with the switch or game sound off)
-    g_engine.set_radio_clock(g_cfg.radio_clock);
+    g_engine.set_radio_clock(g_cfg.radio_clock && !g_cfg.playlist_mode);
     g_engine.set_repeat_count(g_cfg.repeat_count);
     {
         fm::SpotifyConfig sc;

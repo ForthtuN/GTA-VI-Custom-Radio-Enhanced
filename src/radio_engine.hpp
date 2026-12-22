@@ -51,6 +51,17 @@ struct NowPlaying {
     std::shared_ptr<const std::vector<uint8_t>> art;   // encoded cover picture from the streaming app, if any
 };
 
+struct PlaylistEntry {
+    std::string title, artist;
+    double duration = 0;
+};
+struct PlaylistSnapshot {
+    uint64_t revision = 0;
+    int station = -1;
+    size_t current = SIZE_MAX;
+    std::vector<PlaylistEntry> entries;
+};
+
 class RadioEngine {
 public:
     RadioEngine() {
@@ -162,6 +173,8 @@ public:
     // now_playing_seq() changes every time it changes, so callers can poll cheaply.
     NowPlaying   now_playing() const;
     unsigned     now_playing_seq() const { return title_seq_.load(); }
+    std::shared_ptr<const PlaylistSnapshot> playlist_snapshot() const;
+    bool select_playlist_track(uint64_t revision, size_t index);
 
 private:
     void worker();
@@ -171,6 +184,14 @@ private:
     mutable std::mutex title_mx_;
     NowPlaying np_;
     std::atomic<unsigned> title_seq_{0};
+    mutable std::mutex playlist_mu_;
+    std::shared_ptr<const PlaylistSnapshot> playlist_view_;
+    uint64_t playlist_revision_ = 0;
+    int playlist_gen_ = -1;
+    struct PlaylistSelection {
+        int generation = -1, station = -1;
+        size_t index = SIZE_MAX;
+    } playlist_selection_;
 
     LogFn log_ = nullptr;
     // Room for kMaxStations is reserved at start, so adding one never moves the others: readers on

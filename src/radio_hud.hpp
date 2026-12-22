@@ -5,6 +5,7 @@
 #include "menu_prompts.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 // The bridge and layered-window fallback use the same safe area, font roles
 // and measurements. All positions inside a card are relative to its top left.
@@ -104,6 +105,17 @@ void keycap(const Glyph& g,Rect rect,Text text){
     }
     rect(g.x,y,g.w,h,.06f,round);
     rect(g.x+rim,y+rim,g.w-2*rim,h-2*rim,.98f,round*.8f);
+    if(g.keyboard && (g.key=="Up" || g.key=="Down")){
+        const float cx=g.x+g.w*.5f,cy=y+h*.5f;
+        const float sign=g.key=="Up"?-1.f:1.f;
+        rect(cx-h*.045f,cy-h*.25f,h*.09f,h*.50f,.08f,h*.025f);
+        for(int i=0;i<5;++i){
+            const float dx=h*.047f*i,dy=sign*h*(.25f-.047f*i);
+            rect(cx-dx-h*.045f,cy+dy-h*.045f,h*.09f,h*.09f,.08f,h*.02f);
+            rect(cx+dx-h*.045f,cy+dy-h*.045f,h*.09f,h*.09f,.08f,h*.02f);
+        }
+        return;
+    }
     // Resolution-independent button marks. These use only the same rounded
     // primitives already supported by both renderers; no external sprites.
     if(!g.keyboard){
@@ -198,6 +210,149 @@ struct Obstacles {
         return top;
     }
 };
+
+// Centre the playlist below the native station row, leaving the game HUD
+// footprints clear. Only visit visible rows.
+template<class Measure>
+Card playlist_layout(const OverlayState& s,float sw,float sh,Measure measure){
+    Card c;
+    if(!s.playlist_open || !s.playlist || s.playlist->entries.empty() || sw<=0 || sh<=0)return c;
+    const auto& p=*s.playlist;
+    const size_t count=p.entries.size(), selected=std::min(s.playlist_selected,count-1);
+    const float em=std::max(1.f,measure(button,"Ag").h);
+    const float pad=em*.8f, gap=em*.28f;
+    c.w=std::floor(std::min(sw*.58f,sh*.94f));
+    c.x=std::floor((sw-c.w)*.5f);
+    if(c.w<em*7)return {};
+    // Leave the native station title, song and artist above the panel.
+    const float top=sh*.285f, bottom=sh*.92f;
+    const Obstacles obstacles(s.corners,sw,sh);
+    float limit=bottom;
+    for(const auto& b:{obstacles.map,obstacles.directions,obstacles.nameplate,obstacles.vehicle})
+        if(b.intersects(c.x,top,c.w,bottom-top))limit=std::min(limit,b.y-gap);
+    const float row=std::max(em*2.35f,measure(body,"Ag").h+em+gap*2);
+    const float head=measure(heading,"PLAYLIST").h+pad*2+gap;
+    const auto source=std::find_if(s.controls.begin(),s.controls.end(),[](const ControlHint& h){return h.action=="Next source";});
+    const bool source_hint=source!=s.controls.end();
+    const float footer=3*(em+gap)+pad;
+    const int capacity=std::min(9,int(std::floor((limit-top-head-footer-2)/row)));
+    if(capacity<1)return {};
+    const size_t rows=std::min(count,size_t(capacity));
+    const size_t first=std::min(selected>rows/2 ? selected-rows/2 : size_t(0),count-rows);
+    c.h=std::ceil(head+rows*row+footer);
+    c.y=std::floor(top+(limit-top-c.h)*.5f);
+    // Bound the bytes before measuring: pathological metadata must not turn a
+    // frame into a huge allocation. Cut only on UTF-8 character boundaries.
+    auto label=[&](Face face,std::string_view value,float x,float cy,float width,float shade=1.f){
+        if(width<=0)return;
+        size_t end=std::min(value.size(),size_t(256));
+        while(end && end<value.size() && (value[end]&0xc0)==0x80)--end;
+        std::string t(value.substr(0,end));
+        for(char& ch:t)if(static_cast<unsigned char>(ch)<32)ch=' ';
+        auto size=measure(face,t);
+        if(end<value.size() || size.w>width){
+            if(measure(face,"...").w>width)return;
+            size_t lo=0,hi=t.size();
+            while(lo<hi){
+                const size_t mid=(lo+hi+1)/2;
+                size_t n=mid;
+                while(n && n<t.size() && (t[n]&0xc0)==0x80)--n;
+                if(measure(face,t.substr(0,n)+"...").w<=width)lo=mid;
+                else hi=mid-1;
+            }
+            while(lo && lo<t.size() && (t[lo]&0xc0)==0x80)--lo;
+            t.resize(lo);t+="...";size=measure(face,t);
+        }
+        c.labels.push_back({face,std::move(t),x,cy-size.h*.5f,size.w,size.h,shade});
+    };
+    c.boxes.push_back({0,0,c.w,c.h,.09f,.085f,.145f,.94f,0});
+    label(heading,"PLAYLIST",pad,head*.43f,c.w*.25f-pad-gap);
+    label(button,s.playlist_loading?"LOADING":s.playlist_focused?"CONTROL ACTIVE":"NOT FOCUSED",c.w*.25f,head*.43f,c.w*.26f-gap,.83f);
+    label(body,std::to_string(selected+1)+" / "+std::to_string(count),c.w*.51f,head*.43f,c.w*.22f-gap,.83f);
+    const std::string brand="FortuN Enhanced";
+    const float brand_x=std::max(c.w*.73f,c.w-pad-measure(button,brand).w-1.f);
+    label(button,brand,brand_x,head*.43f,c.w-pad-brand_x,.76f);
+    c.boxes.push_back({pad,head-gap,c.w-2*pad,std::max(1.f,sh/720.f),1.f,.53f,.71f,s.playlist_focused?1.f:.46f,0});
+    const float textx=pad+em*1.35f;
+    for(size_t j=0;j<rows;++j){
+        const size_t i=first+j;
+        const auto& e=p.entries[i];
+        const float y=head+j*row;
+        if(i==selected && s.playlist_focused && !s.playlist_loading){
+            c.boxes.push_back({gap,y+1,c.w-2*gap,row-2,.35f,.20f,.30f,.98f,0});
+            c.boxes.push_back({gap,y+1,std::max(2.f,em*.12f),row-2,1.f,.53f,.71f,1.f,0});
+        }
+        else if(i==p.current)c.boxes.push_back({gap,y+1,c.w-2*gap,row-2,.18f,.15f,.23f,.85f,0});
+        if(i==p.current)label(button,">",pad,y+row*.5f,em,1.f);
+        std::string duration;
+        if(std::isfinite(e.duration) && e.duration>0 && e.duration<864000.){
+            const auto sec=static_cast<unsigned>(e.duration);
+            duration=std::to_string(sec/60)+":"+(sec%60<10?"0":"")+std::to_string(sec%60);
+        }
+        const float dw=duration.empty()?0.f:measure(button,duration).w;
+        const bool time_fits=dw>0 && c.w-textx-pad-dw-em>em*8;
+        const float textw=c.w-textx-pad-(time_fits?dw+em:0.f);
+        label(body,e.title.empty()?std::string_view("Untitled"):std::string_view(e.title),textx,y+row*.27f,textw);
+        label(button,e.artist,textx,y+row*.73f,textw,.73f);
+        if(time_fits)label(button,duration,c.w-pad-dw,y+row*.5f,dw,.78f);
+    }
+    const float y=head+rows*row;
+    const bool kb=s.playlist_keyboard;
+    // Same graphical prompts as the regular HUD, but never combine input families.
+    auto hint=[&](float cy,std::string keys,std::string_view action,float shade=1.f,bool hold=false){
+        float x=pad;
+        std::vector<Glyph> glyphs;
+        std::vector<Label> joins;
+        for(size_t i=0;i<keys.size();){
+            const auto plus=kb?std::string::npos:keys.find(" + ",i);
+            const auto alt=keys.find(" / ",i);
+            const auto j=std::min(plus,alt);
+            auto key=keys.substr(i,j-i);
+            auto g=prompt(kb,s.xbox_names,key,measure(button,key),em*(hold?.86f:1.22f));
+            if(hold){
+                g.w=g.h;
+                const float cx=x+em*.66f, radius=em*.55f, dot=em*.11f;
+                const int filled=int(std::clamp(s.playlist_hold_progress,0.f,1.f)*24);
+                for(int i=0;i<24;++i){
+                    const float angle=float(i)*6.2831853f/24.f-1.5707963f;
+                    const bool lit=i<filled;
+                    c.boxes.push_back({cx+std::cos(angle)*radius-dot*.5f,cy+std::sin(angle)*radius-dot*.5f,dot,dot,
+                        lit?1.f:.55f,lit?.53f:.51f,lit?.71f:.61f,lit?1.f:.48f,dot*.5f});
+                }
+                g.x=cx-g.w*.5f;g.y=cy-g.h*.5f;x+=em*1.32f+gap;
+            }else{g.x=x;g.y=cy-g.h*.5f;x+=g.w+gap;}
+            glyphs.push_back(std::move(g));
+            if(j==std::string::npos)break;
+            const std::string op=j==plus?"+":"/";
+            const auto m=measure(button,op);
+            joins.push_back({button,op,x,cy-m.h*.5f,m.w,m.h,.78f});
+            x+=m.w+gap;i=j+3;
+        }
+        if(glyphs.empty() || x+measure(button,"...").w>c.w-pad)return;
+        c.glyphs.insert(c.glyphs.end(),glyphs.begin(),glyphs.end());
+        c.labels.insert(c.labels.end(),joins.begin(),joins.end());
+        label(button,action,x,cy,c.w-pad-x,shade);
+    };
+    const float first_line=y+em*.65f;
+    const float second_line=first_line+em+gap,third_line=second_line+em+gap;
+    const std::string back=kb?"Esc":s.xbox_names?"B":"Circle";
+    if(s.playlist_loading){
+        label(button,"Loading playlist...",pad,first_line,c.w-2*pad,.94f);
+        if(s.playlist_focused)hint(second_line,back,"Release focus",.94f);
+        label(button,"Release wheel: Close",pad,third_line,c.w-2*pad,.78f);
+    }else if(s.playlist_focused){
+        hint(first_line,kb?"Up / Down":"D-pad Up / D-pad Down","Browse",.94f);
+        hint(second_line,kb?"Enter":s.xbox_names?"A":"Cross","Play",.94f);
+        hint(third_line,back,"Release focus | Release wheel: Close",.78f);
+    }else{
+        hint(first_line,kb?"Down":"D-pad Down","Tap: Previous | Hold: Control playlist",.94f,true);
+        label(button,"Release wheel: Close",pad,third_line,c.w-2*pad,.78f);
+    }
+    if(source_hint && !s.playlist_focused && !s.playlist_loading){
+        hint(second_line,kb?source->keyboard:source->buttons,"Next source",.78f);
+    }
+    return c;
+}
 
 template<class Measure>
 Cards layout(const OverlayState& s,float sw,float sh,bool controls,bool playing,Measure measure){
