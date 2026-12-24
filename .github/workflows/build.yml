@@ -2,16 +2,16 @@ name: build
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, work/v202-fortun]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -99,7 +99,9 @@ jobs:
       - name: Radio regression tests
         shell: pwsh
         run: |
-          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_vise_compat gta6cr_menu_integration gta6cr_playback_tests --parallel 4
+          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_vise_compat gta6cr_menu_integration gta6cr_playback_tests gta6cr_playlist_hud --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_playlist_hud.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           build/mod/Release/gta6cr_vise_compat.exe package/plugins/gta6-custom-radio
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -173,7 +175,7 @@ jobs:
 
   installer-test:
     needs: build
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -833,6 +833,28 @@ void engine_pin_media_owner(int feed)
     if (feed >= 0) g_media_owner = feed;
 }
 
+std::shared_ptr<const PlaylistSnapshot> RadioEngine::playlist_snapshot() const
+{
+    std::lock_guard<std::mutex> lk(playlist_mu_);
+    if (quit_ || !playlist_view_ || playlist_gen_ != station_gen_.load() ||
+        playlist_view_->station != station_.load() || reshuffle_req_.load())
+        return {};
+    return playlist_view_;
+}
+
+bool RadioEngine::select_playlist_track(uint64_t revision, size_t index)
+{
+    std::lock_guard<std::mutex> lk(playlist_mu_);
+    if (quit_ || !playlist_view_ || playlist_view_->revision != revision ||
+        playlist_view_->station != station_.load() || index >= playlist_view_->entries.size() ||
+        reshuffle_req_.load()) return false;
+    int expected = playlist_gen_;
+    if (!station_gen_.compare_exchange_strong(expected, expected + 1)) return false;
+    playlist_selection_ = {expected + 1, playlist_view_->station, index};
+    playlist_view_.reset();
+    return true;
+}
+
 void RadioEngine::set_playing(bool p)
 {
     playing_ = p;
@@ -973,6 +995,9 @@ void RadioEngine::set_tracks(int station, std::vector<YtTrack> tracks)
         if (!server_songs(t.id)) ids.push_back(t.id);   // a server's songs are measured as the files they become
     if (!ids.empty()) level_note_youtube(ids);
     yt_[station] = std::make_shared<const std::vector<YtTrack>>(std::move(tracks));
+    std::lock_guard<std::mutex> pl(playlist_mu_);
+    if (playlist_view_ && playlist_view_->station == station) playlist_view_.reset();
+    if (playlist_selection_.station == station) playlist_selection_ = {};
 }
 
 int RadioEngine::track_list_state(int station)
@@ -1202,6 +1227,32 @@ void RadioEngine::worker()
     LevelConfig track_level;
     bool lev_known = true;                // the playing song's gain is known (or it isn't leveled)
     unsigned long long lev_poll = 0;
+    auto publish_playlist = [&](int st, int gen) {
+        if (feed_ != 0) return;
+        if (!stations_[st].youtube || !tracks || order.empty() || cur_pos >= order.size()) {
+            std::lock_guard<std::mutex> pl(playlist_mu_);
+            playlist_view_.reset();
+            return;
+        }
+        auto view = std::make_shared<PlaylistSnapshot>();
+        view->station = st;
+        view->current = cur_pos;
+        view->entries.reserve(order.size());
+        for (const size_t index : order) {
+            const auto& t = (*tracks)[index];
+            view->entries.push_back({t.title, t.artist, t.duration});
+        }
+        std::lock_guard<std::mutex> yl(yt_mu_);
+        std::lock_guard<std::mutex> pl(playlist_mu_);
+        if (quit_ || station_gen_.load() != gen || station_.load() != st ||
+            reshuffle_req_.load() || tracks != yt_[st]) {
+            playlist_view_.reset();
+            return;
+        }
+        view->revision = ++playlist_revision_;
+        playlist_gen_ = gen;
+        playlist_view_ = std::move(view);
+    };
     while (!quit_) {
         if (count() == 0) { Sleep(200); continue; }
 
@@ -1535,13 +1586,30 @@ void RadioEngine::worker()
             tracks = latest;
             reshuffle(true);
         }
+        size_t selected = SIZE_MAX;
+        {
+            std::lock_guard<std::mutex> pl(playlist_mu_);
+            if (playlist_selection_.generation == gen && playlist_selection_.station == st &&
+                !switched && !shuffle_changed && latest == tracks &&
+                playlist_selection_.index < order.size())
+                selected = playlist_selection_.index;
+            if (playlist_selection_.generation <= gen) playlist_selection_ = {};
+        }
+        if (station_gen_.load() != gen || station_.load() != st) continue;
         if (!src || gen != src_gen || st != src_station) {
             const bool user_change = src && (gen != src_gen || st != src_station);
             if (user_change) { away_s = 0; clock_skip_s = 0; clock_walk = 0; }   // you picked something: no skipping
             if (user_change && repeat_.exchange(false)) log_("custom-radio: repeat: off (another song or source)");
             if (back_s >= 0) { away_s = 0; clock_skip_s = back_s; clock_walk = 0; }
             src.reset();
-            if (user_change) out.flush();
+            if (user_change || selected != SIZE_MAX) out.flush();
+            if (selected != SIZE_MAX) {
+                order_pos = selected;
+                away_s = clock_skip_s = 0;
+                clock_walk = 0;
+                track_cmd_ = 0;
+                seek_ms_ = 0;
+            }
             const Station& s = stations_[st];
             if (s.youtube) {
                 if (!tracks || tracks->empty()) {   // still loading the playlist (or it failed): wait, don't spin
@@ -1727,6 +1795,7 @@ void RadioEngine::worker()
         if (src->waiting()) {
             Sleep(20);
             continue;
+            publish_playlist(st, gen);
         }
 
         // Radio clock: back after time away: on through the current song, then the next ones.

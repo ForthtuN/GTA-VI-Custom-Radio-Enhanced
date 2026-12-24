@@ -480,6 +480,13 @@ void run()
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         Sleep(16);
+        // VISE can have its overlay disabled entirely. Reuse this existing
+        // window thread when the render callback is absent; the pause service
+        // itself checks confirmed pause visibility, tick freshness and ownership.
+        const auto frame_now = GetTickCount64();
+        const auto bridge_ms = g_bridge_frame_ms.load();
+        if (!bridge_ms || frame_now - bridge_ms >= 150)
+            if (const auto hook = g_frame_hook.load()) hook();
 
         OverlayState s;
         uint64_t tick;
@@ -569,20 +576,27 @@ void run()
             const float age = (GetTickCount64() - s.np_ms) / 1000.f;
             np_k = age < s.np_hold_s ? 1.f : std::max(0.f, 1.f - (age - s.np_hold_s) / 0.5f);
         }
-        const bool ctl=ingame && pnl && pfont && opacity && s.wheel_open && !s.controls.empty();
-        const bool playing=ingame && npw && np_k>0 && pfont && tfont;
+        const bool playlist=ingame && pnl && pfont && opacity && s.playlist_open && s.playlist && !s.playlist->entries.empty();
+        const bool ctl=ingame && pnl && pfont && opacity && s.wheel_open && !s.controls.empty() && !playlist;
+        const bool playing=ingame && npw && np_k>0 && pfont && tfont && !playlist;
         HFONT faces[]={label_font?label_font:pfont,tfont,hfont?hfont:tfont,pfont};
-        auto cards=hud::layout(s,float(rc.right),float(rc.bottom),ctl,playing,
-            [&](hud::Face face,const std::string& t){
+        auto measure=[&](hud::Face face,const std::string& t){
                 const SIZE sz=text_extent(faces[face],t);
                 return hud::Size{float(sz.cx),float(sz.cy)};
-            });
+            };
+        auto cards=hud::layout(s,float(rc.right),float(rc.bottom),ctl,playing,measure);
+        if(playlist)cards.controls=hud::playlist_layout(s,float(rc.right),float(rc.bottom),measure);
         auto panel=[&](HWND wnd,Canvas& canvas,const hud::Card& card,std::string& last,float fade){
             const int x=org.x+int(card.x), y=org.y+int(card.y);
             std::string key=std::to_string(x)+","+std::to_string(y)+","+std::to_string(card.w)+","+
                             std::to_string(card.h)+","+std::to_string(int(std::lround(fade*255)));
             for(const auto& t:card.labels)key+="|"+t.text;
             for(const auto& g:card.glyphs)key+="|"+g.key+(g.image?g.image:"");
+            if(playlist && wnd==pnl)key+="|playlist:"+std::to_string(s.playlist->revision)+","+
+                std::to_string(s.playlist_selected)+","+std::to_string(s.playlist->current)+","+
+                std::to_string(s.playlist_focused)+","+std::to_string(s.playlist_loading)+","+
+                std::to_string(s.playlist_keyboard)+","+std::to_string(s.xbox_names)+","+
+                std::to_string(int(s.playlist_hold_progress*24));
             if(card.art)key+="|art:"+std::to_string(reinterpret_cast<size_t>(card.art));
             if(key==last)return;
             last.clear();
@@ -604,7 +618,7 @@ void run()
                 nvis = true;
             }
         }
-        if (!ctl) {
+        if ((!ctl && !playlist) || cards.controls.w<=0 || cards.controls.h<=0) {
             if (pvis) { ShowWindow(pnl, SW_HIDE); pvis = false; pkey.clear(); }
         } else {
             panel(pnl,pcanvas,cards.controls,pkey,reveal);
@@ -621,7 +635,7 @@ void run()
             src_k = age < 2.5f ? 1.f : std::max(0.f, 1.f - (age - 2.5f) / 0.5f);
         }
         if(s.wheel_source)src_k*=reveal;
-        if (!(ingame && srcw && src_k > 0 && pfont)) {
+        if (!(ingame && srcw && src_k > 0 && pfont) || (playlist && cards.controls.w>0 && cards.controls.h>0)) {
             if (svis) { ShowWindow(srcw, SW_HIDE); svis = false; skey.clear(); }
         } else {
             const std::string& t = s.source;
@@ -714,7 +728,7 @@ void run()
                 lvis = true;
             }
         }
-        if (!show) {
+        if (!show || (playlist && cards.controls.w>0 && cards.controls.h>0)) {
             if (visible) { ShowWindow(wnd, SW_HIDE); visible = false; last_key.clear(); }
             continue;
         }
@@ -1009,20 +1023,23 @@ bool bridge_draw(const fm::UiBridge* b)
     }
     const float reveal=s.wheel_fade.sample(GetTickCount64());
     vol_k*=reveal;
-    const bool song = reveal>0 && s.show && s.len_s > 0;
+    bool song = reveal>0 && s.show && s.len_s > 0;
     float src_k = 0.f;
     if (s.source_ms && !s.source.empty()) {
         const float age = (GetTickCount64() - s.source_ms) / 1000.f;
         src_k = age < 2.5f ? 1.f : std::max(0.f, 1.f - (age - 2.5f) / 0.5f);
     }
     if(s.wheel_source)src_k*=reveal;
-    const bool ctl=reveal>0.f && s.wheel_open && !s.controls.empty();
+    const bool playlist=reveal>0.f && s.playlist_open && s.playlist && !s.playlist->entries.empty();
+    if(playlist){song=false;vol_k=0;src_k=0;}
+    const bool ctl=reveal>0.f && s.wheel_open && !s.controls.empty() && !playlist;
     float np_k = 0.f;
     if (s.np_ms && !s.np_title.empty()) {
         const float age = (GetTickCount64() - s.np_ms) / 1000.f;
         np_k = age < s.np_hold_s ? 1.f : std::max(0.f, 1.f - (age - s.np_hold_s) / 0.5f);
     }
-    if (!song && vol_k <= 0 && src_k <= 0 && !ctl && np_k <= 0) return true;
+    if(playlist)np_k=0;
+    if (!song && vol_k <= 0 && src_k <= 0 && !ctl && !playlist && np_k <= 0) return true;
 
     // The size VISE's overlay draws at: VISE says so itself (0.6+). Before, the swap chain's size was used, but on
     // runners that render the game larger than its window (a 4K picture in a 1440p window) VISE draws at the
@@ -1114,13 +1131,12 @@ bool bridge_draw(const fm::UiBridge* b)
             font=g_font_times;
         }
     }
-    if(ctl || np_k>0){
+    if(ctl || playlist || np_k>0){
         const uint32_t faces[]={g_font_labels?g_font_labels:g_font_ctl,g_font_np?g_font_np:g_font_ctl,
                                 g_font_head?g_font_head:g_font_ctl,g_font_ctl};
         const bool has_canvas=b->size>=offsetof(fm::UiBridge,draw_canvas)+sizeof(void*) && b->create_canvas &&
                               b->update_canvas && b->draw_canvas;
-        auto cards=fm::hud::layout(s,sw,sh,ctl,np_k>0,
-            [&](fm::hud::Face face,const std::string& t){
+        auto measure=[&](fm::hud::Face face,const std::string& t){
                 font=faces[face];
                 float w,h;
                 text_size(t,w,h);
@@ -1128,7 +1144,9 @@ bool bridge_draw(const fm::UiBridge* b)
                     if(const fm::TextPicture* p=fm::system_text(b,t,std::max(8,(int)std::lround(h*0.78f))))
                         w=p->w*(h/(float)p->h);
                 return fm::hud::Size{w,h};
-            });
+            };
+        auto cards=fm::hud::layout(s,sw,sh,ctl,np_k>0,measure);
+        if(playlist)cards.controls=fm::hud::playlist_layout(s,sw,sh,measure);
         auto cover=[&](const fm::hud::Card& card,float fade){
             const fm::CoverImage* img=card.art;
             if(!img || img->w<=0 || img->h<=0 || card.art_w<1.f || card.art_h<1.f)return;
@@ -1175,7 +1193,7 @@ bool bridge_draw(const fm::UiBridge* b)
             font=g_font_ctl;
             for(const auto& g:card.glyphs)glyph(g,card.x,card.y,fade);
         };
-        if(ctl)panel(cards.controls,reveal);
+        if((ctl || playlist) && cards.controls.w>0 && cards.controls.h>0)panel(cards.controls,reveal);
         if(np_k>0)panel(cards.track,np_k);
         font=g_font_times;
     }
