@@ -1,0 +1,76 @@
+name: FortuN radio worker fix
+
+on:
+  push:
+    branches: [work/v202-fortun]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build with the newest VISE release (v0.9.8, ABI 1.10). The plugin still runs on older VISE:
+      # it checks for the ABI 1.1 table itself and uses newer host functions only when they are there.
+      - name: Get VISE SDK (v0.9.8)
+        uses: actions/checkout@v4
+        with:
+          repository: letilav0/VISE
+          # Pin the release commit, not the development branch.
+          ref: c02c360977d76d03b67ebdbef724b7a802b98caa
+          persist-credentials: false
+          path: vise-sdk-src
+
+      - name: Install VISE SDK
+        run: |
+          cmake -S vise-sdk-src -B build/sdk
+          cmake --install build/sdk --prefix "${{ github.workspace }}/sdk-install"
+
+      - name: Configure
+        run: >
+          cmake -S . -B build/mod -A x64
+          -DCMAKE_PREFIX_PATH="${{ github.workspace }}/sdk-install"
+          -DVISE_ROOT="${{ github.workspace }}/vise-sdk-src"
+          -DGTA6CR_DEV_BUILD=${{ github.ref == 'refs/heads/main' && 'OFF' || 'ON' }}
+
+      - name: Build
+        run: cmake --build build/mod --config Release --parallel 4
+
+      - name: Real playback worker and playlist HUD regressions
+        shell: pwsh
+        run: |
+          cmake --build build/mod --config Release --target gta6cr_vise_abi gta6cr_playback_tests gta6cr_playlist_hud --parallel 4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_playlist_hud.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          build/mod/Release/gta6cr_playback_tests.exe "$env:RUNNER_TEMP/playback-$([guid]::NewGuid())"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/GTA6-Custom-Radio | Out-Null
+          Copy-Item -Recurse package/* dist/GTA6-Custom-Radio/
+          Copy-Item LICENSE dist/GTA6-Custom-Radio/LICENSE.txt
+          Copy-Item third_party/radio-native/LICENSE dist/GTA6-Custom-Radio/LICENSE-NativeUI.txt
+          Copy-Item third_party/minhook/LICENSE.txt dist/GTA6-Custom-Radio/LICENSE-MinHook.txt
+          Copy-Item build/mod/modules/Release/gta6-custom-radio.asi dist/GTA6-Custom-Radio/plugins/
+          ./soloist/Build.ps1 -Destination dist/GTA6-Custom-Radio/plugins/gta6-custom-radio
+          build/mod/Release/gta6cr_vise_abi.exe (Resolve-Path dist/GTA6-Custom-Radio/plugins/gta6-custom-radio.asi).Path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Content dist/GTA6-Custom-Radio/SOURCE.txt "https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+          Copy-Item VERSION dist/GTA6-Custom-Radio/
+          Copy-Item installer/Install-GTA6-Custom-Radio.cmd dist/GTA6-Custom-Radio/
+          Compress-Archive -Path dist/GTA6-Custom-Radio -DestinationPath dist/GTA6-Custom-Radio.zip
+          ./tests/installer_payload.ps1 dist/GTA6-Custom-Radio.zip
+          Get-ChildItem -Recurse dist | ForEach-Object FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA6-Custom-Radio
+          path: dist/GTA6-Custom-Radio.zip
+          if-no-files-found: error
+

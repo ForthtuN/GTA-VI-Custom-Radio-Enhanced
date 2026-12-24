@@ -1789,13 +1789,14 @@ void RadioEngine::worker()
                 Sleep(1000);
                 continue;
             }
+            // Publish once per established source, including a source still waiting for its decoder.
+            publish_playlist(st, gen);
         }
 
         // A YouTube song still starting: check again shortly, so switching station still works at once.
         if (src->waiting()) {
             Sleep(20);
             continue;
-            publish_playlist(st, gen);
         }
 
         // Radio clock: back after time away: on through the current song, then the next ones.

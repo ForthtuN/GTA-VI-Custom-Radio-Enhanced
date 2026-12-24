@@ -101,6 +101,31 @@ bool resume_in_order(const std::vector<std::wstring>& files, bool remote) {
     f.engine.next_track(); CHECK(f.hear("B"));
     return true;
 }
+// Real worker publication and selection, using the existing offline silent server fixture.
+bool playlist_worker(const std::vector<std::wstring>& files) {
+    Fixture f(files);
+    f.engine.set_radio_clock(false);
+    f.engine.set_tracks(2, {{"plex-playlist-a","Playlist A","",12},
+                            {"plex-playlist-b","Playlist B","",12},
+                            {"plex-playlist-c","Playlist C","",12}});
+    f.engine.prev_station();
+    CHECK(f.hear("Playlist A", 0.1));
+    auto view = f.engine.playlist_snapshot();
+    CHECK(view && view->station == 2 && view->entries.size() == 3 && view->current == 0);
+    CHECK(view->entries[2].title == "Playlist C");
+    auto revision = view->revision;
+    f.pump(150ms);
+    view = f.engine.playlist_snapshot();
+    CHECK(view && view->revision == revision);
+    CHECK(f.engine.select_playlist_track(revision, 2));
+    CHECK(!f.engine.select_playlist_track(revision, 1));
+    CHECK(f.hear("Playlist C", 0.1));
+    view = f.engine.playlist_snapshot();
+    CHECK(view && view->revision != revision && view->current == 2);
+    f.engine.next_station();
+    CHECK(!f.engine.playlist_snapshot());
+    return true;
+}
 bool unreadable_resume(std::vector<std::wstring> files) {
     files.back() += L".missing";
     Fixture f(files, files.back());
@@ -287,6 +312,7 @@ int wmain(int argc, wchar_t** argv) {
     auto run = [&](const char* name, bool pass) {
         std::cout << ' ' << name << (pass ? ": PASS\n" : ": FAIL\n"); failures += !pass;
     };
+    run("playlist worker provides stable snapshots and selects a song", playlist_worker(files));
     run("resume in order, local", resume_in_order(files, false));
     run("resume in order, server", resume_in_order(files, true));
     run("unreadable last song on resume wraps to first", unreadable_resume(files));
